@@ -31,3 +31,7 @@ files["tests"] = {
 files["levels"] = {
   read_globals = { "cell", "chance", "pick" },
 }
+-- level proposals of the level audit (docs/level-audit.md), the same environment
+files["levels-proposed"] = {
+  read_globals = { "cell", "chance", "pick" },
+}
