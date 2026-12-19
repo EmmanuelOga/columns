@@ -1,7 +1,7 @@
 -- Property tests: core.match, core.gravity and core.resolve against the slow reference model
 -- (tests/support/reference.lua) on random boards: sizes down to 1 x 1, every cell kind,
 -- pinned and selected flags, bombs in all directions, stays above 1, minimum run lengths 1..5
--- with directions switched off. Set PROP_SCALE=20 for a long run.
+-- with directions switched off. Set PROP_SCALE=20 for a long run, PROP_SEED=n for other boards.
 local cell      = require("core.cell")
 local board     = require("core.board")
 local match     = require("core.match")

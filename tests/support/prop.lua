@@ -8,7 +8,7 @@
 --   prop.check(spec) -> nil when every case passed, or a failure table:
 --     spec = {
 --       name   = string,
---       seed   = integer (default 1),
+--       seed   = integer (default 1; the environment variable PROP_SEED is added to it),
 --       cases  = integer (default 100; multiplied by the environment variable PROP_SCALE),
 --       gen    = function(g) -> value,
 --       prop   = function(value) -> nil when it holds, or a string describing the violation.
@@ -80,7 +80,7 @@ local function run(property, value)
 end
 
 function prop.check(spec)
-  local seed = spec.seed or 1
+  local seed = (spec.seed or 1) + (tonumber(os.getenv("PROP_SEED") or "") or 0)
   local cases = math.floor((spec.cases or 100) * prop.scale())
   for case = 1, cases do
     local g = prop.gen(prop.caseSeed(seed, case))
