@@ -20,6 +20,7 @@ local function mainMenu(returnTo)
     { "DROP"  , "Droping Fast" },
     { "RUP"   , "Rotating Up" },
     { "RDOWN" , "Rotating Down" },
+    { "REWIND", "Rewinding" },
   }
 
   function self.draw()

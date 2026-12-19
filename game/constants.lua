@@ -19,15 +19,30 @@ K.store = function()
   print("Saved settings.")
 end
 
+-- puts saved settings over the current (default) ones. A table setting is merged key by
+-- key, so an entry added after the settings were saved (e.g. KEYS_SINGLE.REWIND) keeps its
+-- default.
+K.applySettings = function(settings)
+  for _, v in ipairs(STORABLES) do
+    local saved = settings[v]
+    if type(saved) == "table" and type(K[v]) == "table" then
+      local merged = {}
+      for key, value in pairs(K[v]) do merged[key] = value end
+      for key, value in pairs(saved) do merged[key] = value end
+      K[v] = merged
+    elseif type(saved) ~= "nil" then
+      K[v] = saved
+    end
+  end
+end
+
 K.restore = function()
   local settings = loader.loadTable('settings.dat')
 
   if not settings then
     print("Could not load non-screen user settings.")
   else
-    for _, v in ipairs(STORABLES) do
-      if type(settings[v]) ~= "nil" then K[v] = settings[v] end
-    end
+    K.applySettings(settings)
     print("Restored previous non-screen settings.")
   end
 
@@ -201,6 +216,7 @@ K.update = function()
     RIGHT = "right",
     DROP  = "space",
     RDOWN  = "lctrl",
+    REWIND = "backspace",
   }
 
   -- if called multiple times this method can generate quite some garbage.
