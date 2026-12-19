@@ -14,9 +14,11 @@ Please inspect the LICENSE file for license information.
 
 ]]--
 
--- the window may not get the exact size we asked for (e.g. desktop fullscreen),
--- and all the layout is derived from these two.
-SCREEN_WIDTH, SCREEN_HEIGHT = love.graphics.getDimensions()
+-- the window may not get the exact size we asked for (e.g. desktop fullscreen, or a saved
+-- size that does not fit this desktop), and all the layout is derived from SCREEN_WIDTH and
+-- SCREEN_HEIGHT: set them before anything reads them. game.display keeps them up to date.
+local display = require("game.display")
+display.init()
 
 local LG = love.graphics
 local transition = require("utils.transition")
@@ -39,7 +41,19 @@ function love.load()
   -- delay: windows takes some time to stabilize the window.
   state = transition(state, delay(2, require('game.intros.love')()))
   chunky.setMode("interference")
+
+  -- after a change of window size (the modules' own rebuilds registered first): the current
+  -- screen lays itself out again, if it keeps positions of its own.
+  display.onResize(function(w, h)
+    if state and state.resize then state.resize(w, h) end
+  end)
 end
+
+function love.resize()
+  display.refresh()
+end
+
+local function altDown() return love.keyboard.isDown("lalt", "ralt") end
 
 -- all love callbacks get delegated to the current state.
 -- any callback can change the state to the next one.
@@ -53,6 +67,11 @@ end
 -- specialized callbacks which do other things appart from the stuff that
 -- happens in the current state
 function love.keypressed(key, scancode, isrepeat)
+  -- fullscreen toggle, on every screen (and not seen by the screen: alt+return is no Enter).
+  if key == "f11" or (key == "return" and altDown()) then
+    if not isrepeat then display.toggleFullscreen() end
+    return
+  end
   if konami(key) then state = transition(state, require('game.intros.konami')(state)) end
   if key == "n" then rthunder.trigger() end
   if state.keypressed then state = transition(state, state.keypressed(key, scancode, isrepeat)) end
@@ -63,6 +82,7 @@ function love.keyreleased(key, scancode)
 end
 
 function love.update(dt)
+  display.refresh() -- a size change love.resize did not report (e.g. right after setMode)
   sounds.update(dt)
   chunky.update(dt)
   gemTweens.update(dt)

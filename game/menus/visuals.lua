@@ -38,10 +38,7 @@ local function soundMenu(returnTo)
     {label="Background L.o.D. BEST",   data=0.5, selected=(K.BACKGROUND_CELL_SIZE == 0.5)},
   }, function(data)
     K.BACKGROUND_CELL_SIZE = data
-    local prevMode = chunky.mode
-    chunky.mode = nil
     chunky.initialize()
-    chunky.setMode(prevMode)
   end)
 
   self.add("Back", function() return returnTo end)

@@ -17,9 +17,7 @@ local function soundMenu(returnTo)
 
   local img = LG.newImage("media/graphics/love-logo-512x256.png")
 
-  local font = K.CREDITS_FONT
-  local fh = font:getHeight('X')
-  local separation = fh / 2
+  local font, fh, separation -- K.CREDITS_FONT and its sizes, read again by tweensFor
 
   local msgs = {
     {"Columns!",
@@ -66,6 +64,9 @@ local function soundMenu(returnTo)
   local hue = 0
   local function tweensFor(index)
     local tweens, texts = {}, msgs[index]
+    font = K.CREDITS_FONT
+    fh = font:getHeight('X')
+    separation = fh / 2
 
     for i, text in ipairs(texts) do
       local t = tweener("forward")
@@ -122,6 +123,13 @@ local function soundMenu(returnTo)
   end
 
   local msgIdx, anim = 1, tweensFor(1)
+
+  -- a new window size: the current message comes in again, laid out for it, and the spot
+  -- light is kept inside the screen.
+  function self.resize()
+    anim = tweensFor(msgIdx)
+    lx, ly = math.min(math.max(lx, 0), SCREEN_WIDTH), math.min(math.max(ly, 0), SCREEN_HEIGHT)
+  end
 
   function self.draw()
     LG.setBlendMode("alpha")

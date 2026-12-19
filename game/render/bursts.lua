@@ -140,5 +140,6 @@ self.initialize = function()
 end
 
 self.initialize()
+require("game.display").onResize(self.initialize)
 
 return self

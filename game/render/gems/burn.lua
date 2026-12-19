@@ -6,13 +6,18 @@ local tweener = require("tweener.base")
 local easing = require("tweener.easing")
 
 
-local tweensOff = {tweener("loopforward"), tweener("loopforward"), tweener("loopforward")} do
+-- the offsets are sized from the gems: made again when the window changes size.
+local tweensOff
+local function createTweens()
+  tweensOff = {tweener("loopforward"), tweener("loopforward"), tweener("loopforward")}
   for i, t in ipairs(tweensOff) do
     t.add({offset = -K.GEM_SIZE / 2  }, 1, easing.inBack)
     t.add({offset = K.GEM_SIZE / 4  }, 1, easing.outBounce)
     t.update(i * 1 / 3)
   end
 end
+createTweens()
+require("game.display").onResize(createTweens)
 
 local function render(x, y)
   LG.push()
@@ -43,5 +48,5 @@ end
 
 return {
   render = render,
-  update = function(dt) for i, t in ipairs(tweensOff) do t.update(dt); end end
+  update = function(dt) for _, t in ipairs(tweensOff) do t.update(dt); end end
 }

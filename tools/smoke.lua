@@ -76,17 +76,6 @@ function smoke.install(game)
   end
   love.mousepressed = function() log("ignored real mouse click") end
 
-  -- the screen menu's Apply sets the resolution picked in its list, which
-  -- comes from the fullscreen modes; make sure the current window size is
-  -- there so Apply keeps it and later screenshots stay comparable.
-  local getFullscreenModes = love.window.getFullscreenModes
-  love.window.getFullscreenModes = function(...)
-    local modes = getFullscreenModes(...)
-    local w, h = love.graphics.getDimensions()
-    for _, m in ipairs(modes) do if m.width == w and m.height == h then return modes end end
-    modes[#modes + 1] = {width = w, height = h}
-    return modes
-  end
 
   ------------------------------------------------------------------------------
   -- timeline helpers. Each step is {delay, label, fn}: fn runs delay seconds after the
@@ -109,9 +98,21 @@ function smoke.install(game)
   local function keyDown(k) return "key down " .. k, function() sendKey(k, true) end end
   local function keyUp(k) return "key up " .. k, function() sendKey(k, false) end end
 
+  -- love.graphics.getStats() of the last frame drawn (they are reset when it is presented).
+  local lastStats
+  local realDraw = love.draw
+  function love.draw()
+    realDraw()
+    lastStats = love.graphics.getStats()
+  end
+
   local function capture(name)
     shots[#shots + 1] = name .. ".png"
     love.graphics.captureScreenshot(name .. ".png")
+    if lastStats then
+      log("stats before %s: %d draw calls (%d batched), %d canvas switches, %d shader switches",
+        name, lastStats.drawcalls, lastStats.drawcallsbatched or 0, lastStats.canvasswitches, lastStats.shaderswitches)
+    end
   end
 
   local function shot(name)
@@ -195,15 +196,14 @@ function smoke.install(game)
   at(0.4, shot("04-endless-burst"))
   at(1.5, shot("05-endless"))
 
-  -- pause (stats), options, screen menu and its Apply.
+  -- pause (stats), options, screen menu and its Apply (which keeps the window as it is).
   at(0.2, key("escape"))
   at(0.8, shot("06-pause"))
-  at(0.2, key("down"))
-  at(0.2, key("return"))
+  at(0.2, key("return")) -- the first entry: Options
   at(0.8, shot("07-options"))
   at(0.2, key("return"))
   at(0.8, shot("08-screenmenu"))
-  for _ = 1, 4 do at(0.2, key("down")) end
+  for _ = 1, 3 do at(0.2, key("down")) end -- fullscreen, vsync, MSAA, Apply
   at(0.3, shot("09-screenmenu-apply"))
   at(0.2, key("return"))
   at(1.0, "report screen after Apply", function()

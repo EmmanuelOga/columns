@@ -53,14 +53,18 @@ self.randomize = function()
   self.setMode(self.randomMode())
 end
 
+-- (re)creates the grid for the current screen and cell size, and restarts the current effect
+-- on it.
 self.initialize = function()
+  local mode = self.mode
+  self.mode = nil -- or setMode would see no change
   self.render = function()end
   self.update = function()end
   if K.BACKGROUND_CELL_SIZE ~= 0 then
     self.chunky = chunkyInit()
     self.render = self.chunky.render
-    self.setMode(self.mode)
   end
+  self.setMode(mode)
 end
 
 self.setMode = function(mode)
@@ -76,5 +80,6 @@ self.setMode = function(mode)
 end
 
 self.initialize()
+require("game.display").onResize(self.initialize)
 
 return self

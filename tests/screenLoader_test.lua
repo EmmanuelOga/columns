@@ -1,0 +1,90 @@
+local screen = require("utils.screenLoader")
+
+context("utils.screenLoader", function()
+  context("normalize", function()
+    test("no file: the defaults", function()
+      local c = screen.normalize(nil)
+      assert_equal(c.SCREEN_WIDTH, 800)
+      assert_equal(c.SCREEN_HEIGHT, 600)
+      assert_false(c.SCREEN_FULLSCREEN)
+      assert_true(c.SCREEN_VSYNC)
+      assert_equal(c.SCREEN_MSAA, 0)
+    end)
+
+    test("a file written by the resolution picker loads as it was", function()
+      -- what the old screen menu's Apply stored: a fullscreen mode's size and the flags.
+      local c = screen.normalize{ SCREEN_WIDTH = 1920, SCREEN_HEIGHT = 1080, SCREEN_FULLSCREEN = true,
+                                  SCREEN_VSYNC = false, SCREEN_MSAA = 4 }
+      assert_equal(c.SCREEN_WIDTH, 1920)
+      assert_equal(c.SCREEN_HEIGHT, 1080)
+      assert_true(c.SCREEN_FULLSCREEN)
+      assert_false(c.SCREEN_VSYNC)
+      assert_equal(c.SCREEN_MSAA, 4)
+    end)
+
+    test("holes, unknown keys and wrong types fall back to the defaults", function()
+      local c = screen.normalize{ SCREEN_WIDTH = "wide", SCREEN_HEIGHT = -3, SCREEN_MSAA = 99,
+                                  SCREEN_VSYNC = 1, SOMETHING_ELSE = true }
+      assert_equal(c.SCREEN_WIDTH, 800)
+      assert_equal(c.SCREEN_HEIGHT, 600)
+      assert_equal(c.SCREEN_MSAA, 0)
+      assert_true(c.SCREEN_VSYNC)
+      assert_false(c.SCREEN_FULLSCREEN)
+      assert_nil(c.SOMETHING_ELSE)
+    end)
+
+    test("sizes are whole numbers", function()
+      local c = screen.normalize{ SCREEN_WIDTH = 1024.6, SCREEN_HEIGHT = 700.2 }
+      assert_equal(c.SCREEN_WIDTH, 1024)
+      assert_equal(c.SCREEN_HEIGHT, 700)
+    end)
+
+    test("not a table: the defaults", function()
+      assert_equal(screen.normalize(false).SCREEN_WIDTH, 800)
+      assert_equal(screen.normalize("x").SCREEN_HEIGHT, 600)
+    end)
+  end)
+
+  context("clamp", function()
+    test("a size that fits is kept", function()
+      assert_equal(select(1, screen.clamp(1024, 600, 1920, 1080)), 1024)
+      assert_equal(select(2, screen.clamp(1024, 600, 1920, 1080)), 600)
+    end)
+
+    test("a size bigger than the desktop is shrunk to it", function()
+      local w, h = screen.clamp(2560, 1600, 1512, 982)
+      assert_equal(w, 1512)
+      assert_equal(h, 982)
+    end)
+
+    test("a size below the minimum grows to it", function()
+      local w, h = screen.clamp(320, 200, 1920, 1080)
+      assert_equal(w, screen.MIN_WIDTH)
+      assert_equal(h, screen.MIN_HEIGHT)
+    end)
+
+    test("a desktop smaller than the minimum wins", function()
+      local w, h = screen.clamp(800, 600, 600, 400)
+      assert_equal(w, 600)
+      assert_equal(h, 400)
+    end)
+
+    test("without desktop dimensions only the minimum applies", function()
+      local w, h = screen.clamp(5000, 100)
+      assert_equal(w, 5000)
+      assert_equal(h, screen.MIN_HEIGHT)
+    end)
+  end)
+
+  test("window flags: resizable, highdpi, desktop fullscreen", function()
+    local f = screen.windowFlags(screen.normalize{ SCREEN_FULLSCREEN = true, SCREEN_VSYNC = false, SCREEN_MSAA = 2 })
+    assert_true(f.resizable)
+    assert_true(f.highdpi)
+    assert_true(f.fullscreen)
+    assert_equal(f.fullscreentype, "desktop")
+    assert_equal(f.vsync, 0)
+    assert_equal(f.msaa, 2)
+    assert_equal(f.minwidth, 640)
+    assert_equal(f.minheight, 480)
+  end)
+end)

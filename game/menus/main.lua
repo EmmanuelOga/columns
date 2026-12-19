@@ -12,12 +12,22 @@ local function mainMenu()
 
   local title, selection
 
+  -- the title drops in from the top.
+  local function newTitle()
+    title = tweener("forward")
+    title.add({x=K.TITLE_X0, y=-SCREEN_HEIGHT / 3, sx=K.TITLE_SHADOW_X0, sy=K.TITLE_SHADOW_Y0 * 2})
+    title.add({x=K.TITLE_X0, y=K.TITLE_Y0, sx=K.TITLE_SHADOW_X0, sy=K.TITLE_SHADOW_Y0}, easing.outBounce)
+  end
+
+  -- a new window size: the title where it lands, without dropping in again.
+  self.resize = function()
+    newTitle()
+    title.update(10)
+  end
+
   self.onEnter = function()
     chunky.setMode('interference')
-    title = tweener("forward") do
-      title.add({x=K.TITLE_X0, y=-SCREEN_HEIGHT / 3, sx=K.TITLE_SHADOW_X0, sy=K.TITLE_SHADOW_Y0 * 2})
-      title.add({x=K.TITLE_X0, y=K.TITLE_Y0, sx=K.TITLE_SHADOW_X0, sy=K.TITLE_SHADOW_Y0}, easing.outBounce)
-    end
+    newTitle()
     sounds.sfx("shock", 5, 0.1);
     self.selectItem(selection or 1); self.setMousePosition()
   end

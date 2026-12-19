@@ -71,6 +71,7 @@ local function createSheet()
 end
 
 createSheet()
+require("game.display").onResize(createSheet)
 
 -- adds the sprite of cell c at board position (bx, by) (by may be fractional), scaled
 -- around its centre.

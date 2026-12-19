@@ -8,20 +8,20 @@ local easing = require('tweener.easing')
 local function osd()
   local queue = {}
 
+  -- y is tweened in screen heights (0 top, 1 bottom), so a message on its way survives a
+  -- change of window size.
   local function add(message, callback)
     local f = K.OSD_FONT
 
-    local w = f:getWidth(message)
-    local h = f:getHeight(message)
-    local x = (SCREEN_WIDTH - w) / 2
-    local y = (SCREEN_HEIGHT - h) / 2
+    local h = f:getHeight(message) / SCREEN_HEIGHT
+    local y = (1 - h) / 2
 
     local t = tweener("forward")
 
-    t.add({ x = x, y = -h, start = true  })
-    t.add({ x = x, y = y }, easing.outBounce, 0.75)
-    t.add({ x = x, y = y }, 2.25)
-    t.add({ x = x, y = SCREEN_HEIGHT + h }, easing.inOutBack, 0.75)
+    t.add({ y = -h, start = true  })
+    t.add({ y = y }, easing.outBounce, 0.75)
+    t.add({ y = y }, 2.25)
+    t.add({ y = 1 + h }, easing.inOutBack, 0.75)
 
     queue[#queue + 1] = { message = message, t = t, callback = callback }
   end
@@ -48,6 +48,7 @@ local function osd()
 
       local m = queue[1]
       local p = m.t.getCurrentProperties()
+      local py = p.y * SCREEN_HEIGHT
 
       if p.start and m.callback and m.t.getElapsed() > 0.25 and not m.callbackCalled then
         m.callback()
@@ -60,12 +61,12 @@ local function osd()
       LG.setFont(f)
       LG.setBlendMode("alpha")
       LG.setColor(0, 0, 0, 128/255)
-      LG.printf(m.message, 0, p.y + offset - yLine, SCREEN_WIDTH, "center")
+      LG.printf(m.message, 0, py + offset - yLine, SCREEN_WIDTH, "center")
       --LG.print(m.message, p.x + offset, p.y + offset)
 
       LG.setBlendMode("add")
       LG.setColor(1, 1, 1, 212/255)
-      LG.printf(m.message, 0, p.y - yLine, SCREEN_WIDTH, "center")
+      LG.printf(m.message, 0, py - yLine, SCREEN_WIDTH, "center")
       --LG.print(m.message, p.x, p.y)
     end
   end

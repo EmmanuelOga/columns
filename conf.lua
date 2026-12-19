@@ -9,14 +9,13 @@ function love.conf(t)
 
   love.filesystem.setIdentity(t.identity)
   if SMOKE then require("tools.smoke").conf(t) end
-  screenLoader.restore()
+  local config = screenLoader.restore()
 
-  t.window.title      = "Columns"
-  t.window.width      = SCREEN_WIDTH
-  t.window.height     = SCREEN_HEIGHT
-  t.window.fullscreen = SCREEN_FULLSCREEN
-  t.window.vsync      = SCREEN_VSYNC and 1 or 0
-  t.window.msaa       = SCREEN_MSAA
+  -- the saved size is clamped to the desktop by game.display once the window exists.
+  t.window.title  = "Columns"
+  t.window.width  = math.max(config.SCREEN_WIDTH, screenLoader.MIN_WIDTH)
+  t.window.height = math.max(config.SCREEN_HEIGHT, screenLoader.MIN_HEIGHT)
+  for k, v in pairs(screenLoader.windowFlags(config)) do t.window[k] = v end
 
   t.modules.joystick = false  -- Enable the joystick module (boolean)
   t.modules.physics = false   -- Enable the physics module (boolean)
