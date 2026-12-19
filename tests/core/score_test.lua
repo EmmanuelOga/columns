@@ -4,11 +4,11 @@ local U       = require("tests.core.util")
 
 local ALL3 = { vert = 3, horz = 3, upDiag = 3, downDiag = 3 }
 
-local function roundOf(map, extra)
+local roundOf = U.helper(function(map, extra) -- NOTE(impl): see U.helper
   local r = resolve.round(U.parse(map, extra), ALL3)
   assert_not_nil(r)
   return r
-end
+end)
 
 context("core.score", function()
   test("starts at zero", function()

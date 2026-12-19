@@ -6,6 +6,16 @@ local board = require("core.board")
 
 local U = {}
 
+-- NOTE(impl): telescope gives the assert_* functions only to the test bodies (it sets their
+-- environment when it runs them), so file-level helpers could not see them. U.helper(fn)
+-- runs fn in the environment of the test that calls it.
+function U.helper(fn)
+  return function(...)
+    setfenv(fn, getfenv(2))
+    return fn(...)
+  end
+end
+
 -- n(2) is a plain gem of colour 2; n(2, {stays = 2}) adds attributes.
 function U.n(color, opts)
   local o = { color = color }

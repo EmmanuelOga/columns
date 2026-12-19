@@ -12,12 +12,12 @@ local function causes(result)
 end
 
 -- one round on a map; compares the board afterwards.
-local function round(before, after, extra)
+local round = U.helper(function(before, after, extra) -- NOTE(impl): see U.helper
   local b = U.parse(before, extra)
   local r = resolve.round(b, ALL3)
   assert_nil(U.diff(b, U.parse(after, extra)))
   return r, b
-end
+end)
 
 context("core.resolve", function()
   test("nothing to clear returns nil and leaves the board alone", function()

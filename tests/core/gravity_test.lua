@@ -4,13 +4,13 @@ local U       = require("tests.core.util")
 
 local EXTRA = { P = cell.normal{ color = 1, pinned = true } }
 
-local function check(before, after, moves)
+local check = U.helper(function(before, after, moves) -- NOTE(impl): see U.helper
   local b = U.parse(before, EXTRA)
   local m = gravity.apply(b)
   assert_nil(U.diff(b, U.parse(after, EXTRA)))
   if moves then assert_equal(#m, moves) end
   return m, b
-end
+end)
 
 context("core.gravity", function()
   test("cells fall to the floor", function()

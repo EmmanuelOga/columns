@@ -5,7 +5,7 @@ local U     = require("tests.core.util")
 local ALL3 = { vert = 3, horz = 3, upDiag = 3, downDiag = 3 }
 
 -- find the matches of a map and compare the matched cells with a mask of "x".
-local function check(map, mask, runs, mins, extra)
+local check = U.helper(function(map, mask, runs, mins, extra) -- NOTE(impl): see U.helper
   local b = U.parse(map, extra)
   local r = match.find(b, mins or ALL3)
   assert_nil(U.maskDiff(r.matched, mask))
@@ -14,7 +14,7 @@ local function check(map, mask, runs, mins, extra)
   for _ in pairs(r.matched) do count = count + 1 end
   assert_equal(r.count, count)
   return r, b
-end
+end)
 
 context("core.match", function()
   context("directions", function()
