@@ -12,7 +12,8 @@
 --                                         there and every round resolved (outcome below)
 --   players.choose(name, ctx)          -> choice, info   ctx = { board, level, piece = { x, y,
 --                                         cells }, next = cells, rng = { s = seed },
---                                         countdown, noise = n }
+--                                         countdown, noise = n, cascade = value of each resolve
+--                                         round after the first (planner; default 25) }
 --     choice = { x, y, cells, r = rotations up (0..2) }; info = { meaningful = bool,
 --     options = n } (meaningful: the best immediate outcome among the placements is better
 --     than the median one, see outcome.value)
@@ -29,6 +30,8 @@
 --             of the known next piece, valued by what they clear (cascades and selected gems
 --             above all) and the board they leave (room at the top, pairs that can become
 --             runs, selected gems uncovered, the special gems placed where they matter)
+--   combo     (experiments only, not in NAMES) the planner valuing each cascade round at 400
+--             instead of 25: it plays for cascades
 --   rewinder  the planner, plus rewind: play.lua takes it back a few pieces when it loses
 --             (a bounded number of times) and it then plays with some noise to try another line
 
@@ -359,8 +362,8 @@ local function boardValue(s)
   return -6 * s.danger + 3 * s.pairs - 1 * s.gems - 4 * s.buried + 10 * s.near - 40 * s.need + s.depthSum
 end
 
-local function outcomeValue(o, timerUrgent)
-  local v = 10 * o.cells + 600 * o.selHits + 25 * math.max(0, o.rounds - 1)
+local function outcomeValue(o, timerUrgent, cascade)
+  local v = 10 * o.cells + 600 * o.selHits + (cascade or 25) * math.max(0, o.rounds - 1)
   if timerUrgent and o.cells > 0 then v = v + 200 end
   return v
 end
@@ -438,7 +441,7 @@ function players.choose(name, ctx)
   local urgent = level.timer and ctx.countdown and ctx.countdown < 2400
   local noise = ctx.noise or 0
   for _, op in ipairs(opts) do
-    op.v1 = outcomeValue(op.o, urgent) + boardValue(summary(op.board, mins))
+    op.v1 = outcomeValue(op.o, urgent, ctx.cascade) + boardValue(summary(op.board, mins))
     if noise > 0 then op.v1 = op.v1 + int(ctx, noise) end
   end
   table.sort(opts, function(a, c) return a.v1 > c.v1 end)
@@ -450,13 +453,13 @@ function players.choose(name, ctx)
     if ctx.next and op.v1 > -1e5 then
       local seconds = options(op.board, mins, op.x, 1, ctx.next)
       for _, sp in ipairs(seconds) do
-        local v = outcomeValue(sp.o, false) + boardValue(summary(sp.board, mins))
+        local v = outcomeValue(sp.o, false, ctx.cascade) + boardValue(summary(sp.board, mins))
         if v > v2 then v2 = v end
       end
     elseif not ctx.next then
       v2 = 0
     end
-    local v = outcomeValue(op.o, urgent) + 0.8 * v2
+    local v = outcomeValue(op.o, urgent, ctx.cascade) + 0.8 * v2
     if noise > 0 then v = v + int(ctx, noise) end
     if v > bestV then best, bestV = op, v end
   end

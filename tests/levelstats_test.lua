@@ -104,7 +104,8 @@ context("tools.levelstats: measurements", function()
              rewinds = 0, rewoundTicks = 0, floorRises = 0, score = 0, comboScore = 1, cellScore = 3, multiScore = 0,
              finalProgress = 1, locks = pieces, clearingLocks = 1, cells = pieces, casc1 = 1, casc2 = 0, casc3 = 0,
              maxRounds = 1, nearDeath = 0, meaningful = pieces, stackSum = pieces, longestStall = 2,
-             at25 = 1, at50 = 2, at75 = 3, at100 = pieces, sp_wildSeen = 2 }
+             at25 = 1, at50 = 2, at75 = 3, at100 = pieces, sp_wildSeen = 2,
+             cascadeLocks = 0, maxChain = 1, cascadeScore = 0 }
   end
 
   test("win rate, medians and shares", function()

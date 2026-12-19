@@ -44,6 +44,7 @@ function aggregate.summary(rec)
     finalProgress = rec.finalProgress or -1,
     locks = #rec.log, clearingLocks = 0, cells = 0, casc1 = 0, casc2 = 0, casc3 = 0, maxRounds = 0,
     nearDeath = 0, meaningful = 0, stackSum = 0, longestStall = 0,
+    cascadeLocks = rec.cascades or 0, maxChain = rec.maxChain or 0, cascadeScore = rec.cascadeScore or 0,
   }
   local stall, lastProgress = 0, nil
   for _, e in ipairs(rec.log) do
@@ -103,13 +104,14 @@ function aggregate.combine(list)
   m.progress = Q(values(list, function(s) return s.finalProgress end), .5)
   local locks = 0
   local tot = { cells = 0, clearing = 0, c1 = 0, c2 = 0, c3 = 0, near = 0, meaningful = 0, stack = 0,
-                combo = 0, cellScore = 0, multi = 0 }
+                combo = 0, cellScore = 0, multi = 0, cascade = 0 }
   for _, s in ipairs(list) do
     locks = locks + s.locks
     tot.cells = tot.cells + s.cells; tot.clearing = tot.clearing + s.clearingLocks
     tot.c1 = tot.c1 + s.casc1; tot.c2 = tot.c2 + s.casc2; tot.c3 = tot.c3 + s.casc3
     tot.near = tot.near + s.nearDeath; tot.meaningful = tot.meaningful + s.meaningful
     tot.stack = tot.stack + s.stackSum
+    tot.cascade = tot.cascade + s.cascadeScore
     tot.combo = tot.combo + s.comboScore; tot.cellScore = tot.cellScore + s.cellScore; tot.multi = tot.multi + s.multiScore
   end
   if locks > 0 then
@@ -123,10 +125,15 @@ function aggregate.combine(list)
     m.casc1, m.casc2, m.casc3 = tot.c1 / tot.clearing, tot.c2 / tot.clearing, tot.c3 / tot.clearing
   end
   local scoreAll = tot.combo + tot.cellScore + tot.multi
-  if scoreAll > 0 then m.comboShare = tot.combo / scoreAll end
+  if scoreAll > 0 then m.comboShare = tot.combo / scoreAll; m.cascadeShare = tot.cascade / scoreAll end
   m.maxRounds = 0
   for _, s in ipairs(list) do if s.maxRounds > m.maxRounds then m.maxRounds = s.maxRounds end end
   m.floorRises = mean(list, function(s) return s.floorRises end)
+  m.cascadesPerGame = mean(list, function(s) return s.cascadeLocks end)
+  m.cascadesPer100 = nil
+  local pieces = 0
+  for _, s in ipairs(list) do pieces = pieces + s.locks end
+  if pieces > 0 then m.cascadesPer100 = 100 * mean(list, function(s) return s.cascadeLocks end) * #list / pieces end
   m.rewinds = mean(list, function(s) return s.rewinds end)
   -- special elements: per game, seen against used
   m.special = {}
@@ -176,7 +183,7 @@ function aggregate.luck(byPlayer, cap)
   for _, p in ipairs(players) do
     for _, k in ipairs(seedList) do ssT = ssT + (y[p][k] - grand) ^ 2 end
   end
-  if ssT == 0 then return { n = S, player = 0, seed = 0 } end
+  if ssT < 1e-9 then return { n = S } end -- every game alike (all at the cap): nothing to split
   return { n = S, player = ssP / ssT, seed = ssS / ssT }
 end
 

@@ -23,6 +23,10 @@
 --   --markdown      Markdown tables (as in docs/level-audit.md) instead of plain text
 --   --checks        only the soundness checks (goal, message, legend, map, pieces dealt)
 --   --no-checks     only the play statistics
+--   --goal K:N      an extra objective the level files cannot state, for experiments: the game is
+--                   won when it is met (cascades:N  N pieces that set off two rounds or more;
+--                   chain:N  one piece that sets off N rounds; gems:N)
+--   --cascade W     what the planner adds for each resolve round after the first (default 25)
 --   --solve         instead of playing: is the objective reachable? A beam search over the pieces
 --                   of each of --games seeds (tools/levelstats/search.lua), every line it finds
 --                   played again through core.sim to confirm it; --beam W (default 40) and
@@ -58,6 +62,8 @@ do
     elseif a == "--no-checks" then args.noChecks = true
     elseif a == "--worker" then args.worker = value()
     elseif a == "--solve" then args.solve = true
+    elseif a == "--goal" then args.goal = value()
+    elseif a == "--cascade" then args.cascade = tonumber(value())
     elseif a == "--beam" then args.beam = tonumber(value())
     else io.stderr:write("levelstats: unknown option " .. a .. "\n"); os.exit(2) end
     i = i + 1
@@ -103,8 +109,14 @@ end
 
 local function playOne(levelNumber, player, i)
   local level = source.load(args.dir, levelNumber)
+  local goal
+  if args.goal then
+    local k, n = string.match(args.goal, "^(%a+):(%d+)$")
+    goal = { kind = k, n = tonumber(n) }
+  end
   local rec = play.game(level, { seed = gameSeed(i), player = player, pace = args.pace,
-    maxPieces = args.maxPieces, maxTicks = args.maxMinutes * 3600, rewinds = args.rewinds })
+    maxPieces = args.maxPieces, maxTicks = args.maxMinutes * 3600, rewinds = args.rewinds,
+    goal = goal, cascade = args.cascade })
   return aggregate.summary(rec)
 end
 
@@ -126,6 +138,7 @@ if args.worker then
     local l, p, i = string.match(task, "^([^:]+):([^:]+):(%d+)$")
     local s
     if p == "solve" then s = solveOne(tonumber(l) or l, tonumber(i)) else s = playOne(tonumber(l) or l, p, tonumber(i)) end
+    if os.getenv("LEVELSTATS_PROGRESS") then io.stderr:write(string.format("  %s %s game %s: %d pieces\n", l, p, i, s.pieces or 0)) end
     s.level, s.player = tostring(l), p
     io.stdout:write(encode(s), ",\n")
   end
@@ -160,7 +173,9 @@ local function playAll(levelsToPlay, who)
       if #specs > 0 then
         local cmd = string.format("%s tools/levelstats.lua --dir %q --seed %d --pace %d --max-minutes %s --rewinds %d --beam %d%s --worker %q",
           interp, args.dir, args.seed, args.pace, tostring(args.maxMinutes), args.rewinds, args.beam or 40,
-          args.maxPiecesGiven and (" --max-pieces " .. args.maxPieces) or "", table.concat(specs, ";"))
+          (args.maxPiecesGiven and (" --max-pieces " .. args.maxPieces) or "")
+          .. (args.goal and (" --goal " .. args.goal) or "") .. (args.cascade and (" --cascade " .. args.cascade) or ""),
+          table.concat(specs, ";"))
         handles[#handles + 1] = io.popen(cmd, "r")
       end
     end
@@ -225,8 +240,8 @@ local function report(levelNumber, results)
   end
   heading(string.format("level %s, %d games per player, seed %d, pace %d", tostring(levelNumber), args.games, args.seed, args.pace))
   local header = { "player", "win", "lost (floor)", "timeout", "pieces to win [IQR]", "time to win s [IQR]",
-                   "pieces played", "25/50/75% at piece", "longest stall", "gems/piece", "clearing pieces", "cascades 2/3+",
-                   "combo share", "stack", "near death", "meaningful", "floor rises", "rewinds" }
+                   "pieces played", "25/50/75% at piece", "longest stall", "gems/piece", "clearing pieces", "cascades 2/3+", "cascades /100 pieces",
+                   "combo share", "cascade share", "stack", "near death", "meaningful", "floor rises", "rewinds" }
   local rows, ms = {}, {}
   for _, p in ipairs(players) do
     local list = byPlayer[p] or {}
@@ -238,7 +253,7 @@ local function report(levelNumber, results)
         range(m, "piecesMed", "piecesP25", "piecesP75"), range(m, "timeMed", "timeP25", "timeP75"),
         fmt(m.piecesAll), fmt(m.at25) .. "/" .. fmt(m.at50) .. "/" .. fmt(m.at75), fmt(m.stall),
         fmt(m.cellsPerPiece, "2"), fmt(m.clearShare, "%"),
-        fmt(m.casc2, "%") .. "/" .. fmt(m.casc3, "%"), fmt(m.comboShare, "%"), fmt(m.stack, "1"),
+        fmt(m.casc2, "%") .. "/" .. fmt(m.casc3, "%"), fmt(m.cascadesPer100, "1"), fmt(m.comboShare, "%"), fmt(m.cascadeShare, "%"), fmt(m.stack, "1"),
         fmt(m.nearDeath, "%"), fmt(m.meaningful, "%"), fmt(m.floorRises, "1"), fmt(m.rewinds, "1"),
       }
     end

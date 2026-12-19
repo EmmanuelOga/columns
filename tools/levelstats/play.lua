@@ -3,7 +3,11 @@
 --
 --   play.game(level, o) -> record
 --     o = { seed = n, player = name, pace = ticks, maxTicks = n, maxPieces = n,
---           rewinds = n (rewinder: uses allowed), w, h }
+--           rewinds = n (rewinder: uses allowed), w, h, cascade = the planner's value of a
+--           cascade round, goal = an objective the level file cannot state (the experiments
+--           of the audit): { kind = "cascades", n } n locks that set off two rounds or more,
+--           { kind = "chain", n } one lock that sets off n rounds, { kind = "gems", n };
+--           the game is won when it is met (the level's own checkObjectives still applies) }
 --
 -- How a piece is played. When a piece spawns the player chooses a resting place and a rotation
 -- (it sees the board, the piece and the next piece, as a person does). The inputs are then
@@ -126,7 +130,8 @@ function play.game(level, o)
   local maxTicks = o.maxTicks or 60 * 60 * 30
   local maxPieces = o.maxPieces or 1200
   local rewindBudget = name == "rewinder" and (o.rewinds or 20) or 0
-  local chooser = name == "rewinder" and "planner" or name
+  local chooser = (name == "rewinder" or name == "combo") and "planner" or name
+  local cascadeValue = o.cascade or (name == "combo" and 400 or nil)
 
   local state = sim.new(level, { seed = o.seed, w = w, h = h, config = o.config })
   local goal = play.goal(level, w, h)
@@ -134,7 +139,7 @@ function play.game(level, o)
   goal.selectedStays = sel0
 
   local rec = { won = false, lost = false, timeout = false, rewinds = 0, rewoundTicks = 0,
-                floorRises = 0, comboScore = 0, cellScore = 0, multiScore = 0, goal = goal,
+                floorRises = 0, cascades = 0, maxChain = 0, cascadeScore = 0, comboScore = 0, cellScore = 0, multiScore = 0, goal = goal,
                 log = {}, player = name, seed = o.seed }
   local sp = newSpecial(state.board)
   countPiece(sp, state.piece.cells)
@@ -166,7 +171,7 @@ function play.game(level, o)
     end
     local choice, info = players.choose(chooser, {
       board = state.board, level = level, piece = { x = px, y = py, cells = cells },
-      next = state.next, rng = prng, countdown = state.countdown, noise = noise,
+      next = state.next, rng = prng, countdown = state.countdown, noise = noise, cascade = cascadeValue,
       always = state.pieces == 1 })
     return choice, info
   end
@@ -233,6 +238,8 @@ function play.game(level, o)
 
   local function finishPiece()
     if not cur then return end
+    if cur.rounds >= 2 then rec.cascades = rec.cascades + 1 end
+    if cur.rounds > rec.maxChain then rec.maxChain = cur.rounds end
     local s, head = stack(state.board)
     local log = rec.log
     log[#log + 1] = { tick = state.tick, rounds = cur.rounds, cells = cur.cells, stack = s, headroom = head,
@@ -243,7 +250,7 @@ function play.game(level, o)
   -- rewind bookkeeping: what to restore
   local function snapshot()
     return { state = sim.snapshot(state), rec = { comboScore = rec.comboScore, cellScore = rec.cellScore,
-      multiScore = rec.multiScore, floorRises = rec.floorRises, logN = #rec.log },
+      multiScore = rec.multiScore, floorRises = rec.floorRises, cascades = rec.cascades, maxChain = rec.maxChain, cascadeScore = rec.cascadeScore, logN = #rec.log },
       sp = copyTable(sp), prng = prng.s }
   end
   local function restore(snap)
@@ -254,6 +261,14 @@ function play.game(level, o)
     for k, v in pairs(snap.sp) do sp[k] = v end
     rec.special = sp
     cur, plan = nil, nil
+  end
+
+  local function extraGoal()
+    local g = o.goal
+    if g.kind == "cascades" then return rec.cascades >= g.n end
+    if g.kind == "chain" then return rec.maxChain >= g.n end
+    if g.kind == "gems" then return state.score.levelMatches >= g.n end
+    error("levelstats: unknown goal " .. tostring(g.kind))
   end
 
   local combo = 0
@@ -283,10 +298,12 @@ function play.game(level, o)
         rec.cellScore = rec.cellScore + 13 * cells
         local streaks = #r.runs + r.chains
         combo = combo + streaks
-        if streaks > 0 then rec.comboScore = rec.comboScore + 39 * combo end
+        local points = 13 * cells
+        if streaks > 0 then rec.comboScore = rec.comboScore + 39 * combo; points = points + 39 * combo end
         local dirs, seen = 0, {}
         for _, run in ipairs(r.runs) do if not seen[run.dir] then seen[run.dir] = true; dirs = dirs + 1 end end
-        if dirs > 1 then rec.multiScore = rec.multiScore + 26 * dirs end
+        if dirs > 1 then rec.multiScore = rec.multiScore + 26 * dirs; points = points + 26 * dirs end
+        if cur.rounds >= 2 then rec.cascadeScore = rec.cascadeScore + points end
         local burnHits = 0
         for _, c in ipairs(r.cleared) do
           local b4 = c.before
@@ -333,6 +350,9 @@ function play.game(level, o)
         break
       end
     elseif state.phase == "won" then
+      rec.won = true
+      break
+    elseif o.goal and state.phase == "falling" and plan and plan.pieces ~= state.pieces and extraGoal() then
       rec.won = true
       break
     elseif state.tick >= maxTicks or state.pieces > maxPieces then
