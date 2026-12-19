@@ -10,6 +10,9 @@
 --                         ~/.local/share/columns-tui)
 --   --all                 every level can be chosen in the menu
 --   --ascii               ASCII glyphs only
+--   --scale N | auto      the size of a board cell: N x 2N characters wide, N rows tall (default auto:
+--                         the largest that fits the terminal, chosen again when it is resized; a
+--                         forced scale that does not fit falls back to that, with a note)
 --   --colors truecolor|256|16    (default from COLORTERM and TERM)
 --   --fps N               redraws per second (default 30)
 --   --script FILE         keys from a file instead of the keyboard ("seconds key key ...", see
@@ -17,6 +20,10 @@
 --                         not a terminal. --realtime plays it at the speed of the clock.
 --   --size COLSxROWS      the terminal size to assume (scripts)
 --   --stats               print the number of redraws and bytes written at the end
+--   --bench N             no terminal: N updates of a game played by a policy (tests.support.policy)
+--                         drawn at 30 frames a second at --size (default 250x70) at every scale that
+--                         fits (or --scale N), printing the time to build a grid, to diff it and
+--                         the bytes written per frame
 -- If the terminal is ever left in raw mode (no echo, keys not working): type  stty sane  and
 -- press Enter (or run reset).
 
@@ -31,7 +38,7 @@ local progress = require("game.progress")
 local sandbox = require("utils.sandbox")
 
 local function usage(msg)
-  io.stderr:write("tui: " .. msg .. "\nusage: mise run tui -- [--level N] [--seed S] [--replay FILE] [--data DIR] [--all] [--ascii] [--colors MODE] [--fps N] [--script FILE [--realtime] [--size COLSxROWS]] [--stats]\n")
+  io.stderr:write("tui: " .. msg .. "\nusage: mise run tui -- [--level N] [--seed S] [--replay FILE] [--data DIR] [--all] [--ascii] [--scale N|auto] [--colors MODE] [--fps N] [--script FILE [--realtime] [--size COLSxROWS]] [--stats]\n")
   os.exit(2)
 end
 
@@ -45,6 +52,10 @@ while arg[i] do
   elseif a == "--data" then args.data = value()
   elseif a == "--all" then args.all = true
   elseif a == "--ascii" then args.ascii = true
+  elseif a == "--scale" then
+    local v = value()
+    if v ~= "auto" and not (tonumber(v) and tonumber(v) >= 1) then usage("--scale takes a number from 1 up, or auto") end
+    args.scale = v ~= "auto" and math.floor(tonumber(v)) or nil
   elseif a == "--colors" then args.colors = value()
   elseif a == "--fps" then args.fps = tonumber(value())
   elseif a == "--script" then args.script = value()
@@ -54,9 +65,54 @@ while arg[i] do
     if not c then usage("--size takes COLSxROWS") end
     args.size = { tonumber(c), tonumber(r) }
   elseif a == "--stats" then args.stats = true
+  elseif a == "--bench" then args.bench = tonumber(value())
   elseif a == "--help" or a == "-h" then usage("help")
   else usage("unknown option " .. a) end
   i = i + 1
+end
+
+if args.bench then
+  local headless = require("frontends.headless")
+  local policy = require("tests.support.policy")
+  local prop = require("tests.support.prop")
+  local loader = require("game.levelLoader")
+  local screen = require("frontends.tui.screen")
+  local ansi = require("frontends.tui.ansi")
+  local w, h = (args.size or {})[1] or 250, (args.size or {})[2] or 70
+  local top = 1
+  while screen.layout(w, h, { help = true, scale = top + 1 }).scale == top + 1 do top = top + 1 end
+  local scales = {}
+  if args.scale then scales[1] = args.scale else for s = 1, top do scales[#scales + 1] = s end end
+  print(string.format("%dx%d, %d updates, a redraw every 2 (30 a second)", w, h, args.bench))
+  print("scale  layout  build ms (mean / max)  diff ms (mean / max)  bytes/frame (mean / max)  max redraws/s")
+  for _, s in ipairs(scales) do
+    local hl = headless.new(loader(args.level or 1), { seed = args.seed or 3 })
+    local drv = policy.driver(prop.gen(11), "player")
+    local prev
+    local tb, td, mb, md, bytes, mbytes, n, kind = 0, 0, 0, 0, 0, 0, 0, "?"
+    for i = 1, args.bench do
+      local evs = drv(i, hl.game.session)
+      if evs == false then break end
+      headless.frame(hl, evs or {})
+      if i % 2 == 0 and hl.last then
+        local t0 = os.clock()
+        local g = screen.new(w, h)
+        local L = screen.game(g, hl.last, hl.game.info, { help = "keys", scale = s, ascii = args.ascii })
+        local t1 = os.clock()
+        local out = ansi.diff(prev, g, args.colors or "truecolor")
+        local t2 = os.clock()
+        kind = L and L.kind or "none"
+        if prev then
+          tb, td, bytes, n = tb + (t1 - t0), td + (t2 - t1), bytes + #out, n + 1
+          mb, md, mbytes = math.max(mb, t1 - t0), math.max(md, t2 - t1), math.max(mbytes, #out)
+        end
+        prev = g
+      end
+    end
+    print(string.format("%5d  %-6s  %8.2f / %6.2f       %8.2f / %6.2f      %8.0f / %7d        %6.0f",
+      s, kind, tb / n * 1000, mb * 1000, td / n * 1000, md * 1000, bytes / n, mbytes, n / (tb + td)))
+  end
+  os.exit(0)
 end
 
 local version
@@ -74,7 +130,7 @@ files.mkdir(dataDir)
 recordings.DIR = dataDir .. "/recordings"
 progress.FILE = dataDir .. "/mlr.dat"
 
-local o = { level = args.level, seed = args.seed, all = args.all or args.level ~= nil, ascii = args.ascii,
+local o = { level = args.level, seed = args.seed, all = args.all or args.level ~= nil, ascii = args.ascii, scale = args.scale,
             colors = args.colors, fps = args.fps, version = version }
 
 if args.replay then
