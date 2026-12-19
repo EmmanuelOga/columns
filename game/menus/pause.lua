@@ -6,9 +6,13 @@ local rscores = require('game.render.scores')
 local function pauseMenu(game)
   local self = menus(K.MENUS_X0, K.MENUS_Y0, 1.1)
 
+  local selection
   self.onEnter = function()
     chunky.setMode('drops')
+    -- highlight the first item, or the one used last (when coming back from Options).
+    self.selectItem(selection or 1); self.setMousePosition()
   end
+  self.onExit = function() selection = self.currentSelection() end
 
   self.add("Options", function() return require("game.menus.options")(self) end)
   self.add("Restart this Level", function() return require('game.single')(game.level.number) end)
