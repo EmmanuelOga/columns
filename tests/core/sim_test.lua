@@ -95,8 +95,7 @@ context("core.sim", function()
         assert_equal(#ctx.cells, 3)
         local k = ctx.random(4)
         assert_true(k >= 1 and k <= 4 and k == math.floor(k))
-        local x = ctx.random()
-        assert_true(x >= 0 and x < 1)
+        assert_error(function() return ctx.random() end) -- no float form
         if ctx.index == 1 then return { cell.wild(), ctx.cells[2], ctx.cells[3] } end
         return ctx.cells
       end }
@@ -491,9 +490,9 @@ context("core.sim", function()
       mins = ALL3,
       newPiece = function(ctx)
         local cells = { ctx.cells[1], ctx.cells[2], ctx.cells[3] }
-        if ctx.random() < 0.2 then cells[ctx.random(3)] = cell.wild() end
+        if ctx.random(5) == 1 then cells[ctx.random(3)] = cell.wild() end
         -- NOTE(impl): a wild drawn above can be in cells[3], and only normal gems carry bombs.
-        if ctx.random() < 0.1 and cell.kind(cells[3]) == "normal" then cells[3] = cell.withBomb(cells[3], "lr") end
+        if ctx.random(10) == 1 and cell.kind(cells[3]) == "normal" then cells[3] = cell.withBomb(cells[3], "lr") end
         return cells
       end,
     }

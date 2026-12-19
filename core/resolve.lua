@@ -41,6 +41,12 @@ local match = require("core.match")
 
 local resolve = {}
 
+-- the column and row of board index i (exact integer arithmetic).
+local function xy(b, i)
+  local x = (i - 1) % b.w + 1
+  return x, (i - x) / b.w + 1
+end
+
 local BOMB_STEPS = {
   u = { 0, -1 }, d = { 0, 1 }, l = { -1, 0 }, r = { 1, 0 },
   ["1"] = { -1, -1 }, ["2"] = { 1, -1 }, ["3"] = { -1, 1 }, ["4"] = { 1, 1 },
@@ -85,8 +91,7 @@ function resolve.round(b, mins)
     if cell.kind(b[i]) == "burn" then
       burns = burns + 1
       cause[i] = cause[i] or "burn"
-      local x, y = (i - 1) % b.w + 1, math.floor((i - 1) / b.w) + 1
-      local target = burnTarget(b, x, y)
+      local target = burnTarget(b, xy(b, i))
       if target then
         for j = 1, size do
           if target(b[j]) and not cell.selected(b[j]) then cause[j] = cause[j] or "burn" end
@@ -101,7 +106,8 @@ function resolve.round(b, mins)
     local targets = {}
     for i = 1, size do
       if cause[i] and cell.bomb(b[i]) ~= "" then
-        bombTargets(b, (i - 1) % b.w + 1, math.floor((i - 1) / b.w) + 1, cell.bomb(b[i]), targets)
+        local x, y = xy(b, i)
+        bombTargets(b, x, y, cell.bomb(b[i]), targets)
       end
     end
     local marked = false
@@ -119,8 +125,8 @@ function resolve.round(b, mins)
       local after = cell.HOLE
       if cell.stays(before) > 1 then after = cell.withStays(before, cell.stays(before) - 1) end
       b[i] = after
-      cleared[#cleared + 1] = { x = (i - 1) % b.w + 1, y = math.floor((i - 1) / b.w) + 1,
-                                before = before, after = after, cause = cause[i] }
+      local x, y = xy(b, i)
+      cleared[#cleared + 1] = { x = x, y = y, before = before, after = after, cause = cause[i] }
     end
   end
   if #cleared == 0 then return nil end

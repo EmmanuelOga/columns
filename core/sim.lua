@@ -28,8 +28,10 @@
 --   map, legend     = optional ASCII board for core.board.parse (placed at the bottom)
 --   newPiece(ctx)   -> { top, middle, bottom } cells. ctx = { index = n (1 for the first
 --                      piece), cells = three normal gems of random colours already drawn
---                      from the state's generator, random = function(n) -> 1..n and
---                      function() -> [0,1) drawing from the same generator }.
+--                      from the state's generator, random = function(n) -> 1..n drawing from
+--                      the same generator (core.rng.int) }. There is no float form: odds are
+--                      integer draws ("one in ten" is random(10) == 1), so no rule depends
+--                      on a floating point value.
 --                      It must be a pure function of ctx: no upvalue state, no math.random
 --                      ("first piece has a wildcard" is ctx.index == 1). Optional; the
 --                      default returns ctx.cells.
@@ -48,12 +50,13 @@
 --   seed       generator state (core.rng)
 --   score      core.score table
 --   countdown  timer levels only (nil otherwise)
+-- Every number in the state is an integer (tests/support/invariants.lua checks it).
 --   level, config
 --   plus whatever private counters sim needs (plain data only)
 --
 -- sim.new: board from level.map (or empty), no gravity applied; the first piece is drawn
 -- (three colours, then level.newPiece), then the next one; the piece spawns at
--- x = floor(w / 2 + 0.5), y = 1; tick = 0; phase = "falling".
+-- x = floor(w / 2 + 0.5) (= ceil(w / 2)), y = 1; tick = 0; phase = "falling".
 --
 -- input = nil or a table of booleans: left, right, rotateUp, rotateDown, softDrop,
 -- hardDrop. Each true value is ONE action on this tick; key repeat is the caller's job.
@@ -156,8 +159,9 @@ local function drawPiece(state, index)
     index = index,
     cells = cells,
     random = function(n)
+      if n == nil then error("core.sim: ctx.random needs n (there is no float form)", 2) end
       local value
-      if n then seed, value = rng.int(seed, n) else seed, value = rng.float(seed) end
+      seed, value = rng.int(seed, n)
       return value
     end,
   }
@@ -354,7 +358,7 @@ function sim.new(level, opts)
     tick = 0, phase = "falling", board = b, pieces = 1, seed = rng.seed(opts.seed or 1),
     score = score.new(), countdown = level.timer and config.countdownStart or nil,
     level = level, config = config,
-    fallCount = 0, restCount = 0, phaseCount = 0, round = 0, spawnX = math.floor(w / 2 + 0.5),
+    fallCount = 0, restCount = 0, phaseCount = 0, round = 0, spawnX = (w + 1 - (w + 1) % 2) / 2,
   }
   state.piece = { x = state.spawnX, y = 1, cells = drawPiece(state, 1) }
   state.next = drawPiece(state, 2)

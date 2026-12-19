@@ -7,7 +7,10 @@
 --                         (rng.seed(1) == 1; 0 and multiples of the modulus must not map to 0)
 --   rng.next(seed)     -> seed'
 --   rng.float(seed)    -> seed', x        with 0 <= x < 1, x = (seed' - 1) / 2147483646
---   rng.int(seed, n)   -> seed', k        with k an integer in 1..n
+--                         (not used by the simulation: no rule may depend on a float)
+--   rng.int(seed, n)   -> seed', k        with k an integer in 1..n, n an integer in 1..2^21:
+--                         k = floor((seed' - 1) * n / 2147483646) + 1, computed with integers
+--                         only (the same k as floor(x * n) + 1 with x from rng.float)
 --
 -- As implemented, rng.seed floors n and takes it modulo 2147483647; a result of 0 becomes 1.
 --
@@ -35,9 +38,15 @@ function rng.float(seed)
   return s, (s - 1) / (M - 1)
 end
 
+local MAX_N = 2 ^ 21 -- (seed' - 1) * n stays below 2^53: exact
+
 function rng.int(seed, n)
-  local s, x = rng.float(seed)
-  return s, math.floor(x * n) + 1
+  if type(n) ~= "number" or n < 1 or n > MAX_N or n % 1 ~= 0 then
+    error("core.rng: int needs an integer n in 1.." .. MAX_N .. ", got " .. tostring(n), 2)
+  end
+  local s = rng.next(seed)
+  local a = (s - 1) * n
+  return s, (a - a % (M - 1)) / (M - 1) + 1
 end
 
 return rng

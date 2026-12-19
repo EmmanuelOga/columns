@@ -36,6 +36,26 @@ context("core.rng", function()
     for k2 = 1, 6 do assert_true(seen[k2]) end
   end)
 
+  test("int is computed with integers and gives the same k as floor(float * n) + 1", function()
+    local s = rng.seed(2024)
+    for i = 1, 20000 do
+      local n = (i % 7 == 0) and (i % 1000 + 1) or (i % 100 + 1)
+      local s1, x = rng.float(s)
+      local s2, k = rng.int(s, n)
+      assert_equal(s1, s2)
+      assert_equal(k, math.floor(x * n) + 1)
+      s = s1
+    end
+    -- the extremes of the generator's states
+    for _, n in ipairs{ 1, 2, 6, 100, 2 ^ 21 } do
+      local _, k = rng.int(1899818559, n) -- the state before 1: rng.next gives 1, the lowest
+      assert_equal(k, 1)
+    end
+    assert_error(function() rng.int(5, 0) end)
+    assert_error(function() rng.int(5, 2.5) end)
+    assert_error(function() rng.int(5, 2 ^ 21 + 1) end)
+  end)
+
   test("the same seed gives the same sequence", function()
     local a, b = rng.seed(7), rng.seed(7)
     for _ = 1, 100 do

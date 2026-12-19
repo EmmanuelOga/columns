@@ -57,13 +57,14 @@ local cell = {}
 --            + 65536 * (stays - 1)
 -- kind: 0 hole, 1 normal, 2 wild, 3 burn, 4 obstacle, 5 wall (3 bits); color 0..6 (3 bits);
 -- pinned and selected one bit each; bombMask 8 bits, one per letter of "udlr1234";
--- stays - 1 in the remaining high part. Every field is read back with floor and %.
+-- stays - 1 in the remaining high part. Every field is read back with exact integer division
+-- (no fractional intermediate values) and %.
 local KINDS = { [0] = "hole", "normal", "wild", "burn", "obstacle", "wall" }
 local KIND = { hole = 0, normal = 1, wild = 2, burn = 3, obstacle = 4, wall = 5 }
 local BOMB_LETTERS = "udlr1234"
 
 local function field(c, base, size)
-  return math.floor(c / base) % size
+  return ((c - c % base) / base) % size
 end
 
 local function bombMask(dirs)
@@ -125,7 +126,7 @@ function cell.color(c)
 end
 
 function cell.stays(c)
-  return isNormal(c) and math.floor(c / 65536) + 1 or 0
+  return isNormal(c) and (c - c % 65536) / 65536 + 1 or 0
 end
 
 function cell.bomb(c)
