@@ -47,12 +47,14 @@ local function sparkTexture(c, size)
     local m = size / 2
     -- a soft halo in the gem's colour, a four-pointed star, a white core
     for k = 12, 1, -1 do
-      LG.setColor(hsl(h, s, min(1, l * 1.25), 0.07))
-      LG.circle("fill", m, m, m * 0.7 * k / 12, 32)
+      LG.setColor(hsl(h, s, min(1, l * 1.25), 0.045))
+      LG.circle("fill", m, m, m * 0.5 * k / 12, 32)
     end
-    local a, b = m * 0.62, m * 0.09
+    local a, b = m * 0.42, m * 0.07
     LG.setColor(hsl(h, s * 0.7, 0.8, 1))
-    LG.polygon("fill", m, m - a, m + b, m - b, m + a, m, m + b, m + b, m, m + a, m - b, m + b, m - a, m, m - b, m - b)
+    -- (two thin rhombi: LÖVE fills convex polygons only)
+    LG.polygon("fill", m, m - a, m + b, m, m, m + a, m - b, m)
+    LG.polygon("fill", m - a, m, m, m - b, m + a, m, m, m + b)
     LG.setColor(1, 1, 1, 1)
     LG.circle("fill", m, m, m * 0.1, 16)
     LG.pop()
