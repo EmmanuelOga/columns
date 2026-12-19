@@ -53,7 +53,8 @@
 --                                      the row of its top cell; x follows the drawn piece)
 --           particles = { n, x[], y[], size[], angle[], alpha[], color[], id[] } (gem units from
 --                       the board's top left corner, hidden rows included)
---           shake = { x, y } in -1 .. 1; thunder = alpha of the white flash (0 .. 1)
+--           shake = { x, y, level }: x, y in -1 .. 1 (jumping each tick), level 0 .. 1 their
+--             strength (smooth); thunder = alpha of the white flash (0 .. 1)
 --           osd = nil | { text, pos }  the big message, pos -1 above the screen .. 0 centred .. 1
 --                       below; info = { lines = { text, ... } oldest first, light = the newest
 --                       line's brightness }; score = { shown, target, rolling }; timer = nil |

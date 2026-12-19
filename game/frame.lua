@@ -57,7 +57,9 @@
 --   particles = { n, x = {}, y = {}, size = {}, angle = {}, alpha = {}, color = {}, id = {} }
 --                 x, y in gem units from the board's top left corner (hidden rows included),
 --                 size: a scale of the particle texture, color 1 .. colors
---   shake = { x, y } in -1 .. 1 (the renderer scales it), thunder = alpha of the white flash,
+--   shake = { x, y, level }: x, y in -1 .. 1 (the renderer scales them; they jump from tick to
+--           tick), level in 0 .. 1 the strength they are drawn from (it eases out smoothly after
+--           each clear: for a light pulse in place of a shake), thunder = alpha of the white flash,
 --   osd = nil | { text, pos }  the big message: pos -1 above the screen, 0 centred, 1 below
 --   info = { lines = { text, ... } oldest first, light = brightness of the newest line }
 --   score = { shown, target, rolling }, timer = nil | the timer window's number,
@@ -918,7 +920,7 @@ function frame.at(c, tl, T, o)
     T = T, tick = n, phase = st.phase,
     gems = gems, piece = piece, ghost = ghost,
     particles = { n = np, x = px, y = py, size = psize, angle = pangle, alpha = palpha, color = pcolor, id = pid },
-    shake = { x = shakeX, y = shakeY }, thunder = thunder,
+    shake = { x = shakeX, y = shakeY, level = shake }, thunder = thunder,
     osd = osd,
     info = { lines = lines, light = light },
     score = { shown = math.ceil(base + shown), target = base + target, rolling = rolled < target },
