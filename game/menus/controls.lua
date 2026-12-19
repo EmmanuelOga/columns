@@ -22,7 +22,7 @@ local function mainMenu(returnTo)
   self.draw = function()
     LG.setFont(K.MENUS_FONT)
     LG.setColor(0, 1, 0, 1)
-    loveUtils.printCenter("Options > Controls", K.MENUS_X0)
+    loveUtils.printCenter("Options > Controls", K.MENUS_TITLE_Y0)
 
     LG.setBlendMode("alpha")
     self.render(K.MENUS_X0, K.MENUS_Y0)

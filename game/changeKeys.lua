@@ -26,7 +26,7 @@ local function mainMenu(returnTo)
     LG.setFont(K.MENUS_FONT)
     LG.setColor(1, 0, 0, 1)
     local d = K.MENUS_FONT:getHeight("X") / 2
-    local y = K.MENUS_X0
+    local y = K.MENUS_TITLE_Y0
     loveUtils.printCenter("Press a Key for", y - d)
     loveUtils.printCenter(keys[index][2], y + d)
   end

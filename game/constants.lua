@@ -181,6 +181,9 @@ K.update = function()
 
   K.MENUS_X0 = K.TITLE_X0 + math.min(w, h) / 8
   K.MENUS_Y0 = h - K.MENUS_FONT:getHeight("COLUMNS!") * 1.1 * 8.5
+  -- y of a menu screen's title. Menus used to pass K.MENUS_X0 here, which is
+  -- 118 px at 800x600; keep that position and scale it with the height.
+  K.MENUS_TITLE_Y0 = h * 118 / 600
   K.MAX_MENU_ITEMS = 7
 
   K.MENU_SELECTED_OFFSET = math.min(w, h) / 32

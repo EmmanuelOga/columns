@@ -49,7 +49,7 @@ local function soundMenu(returnTo)
   function self.draw()
     LG.setFont(K.MENUS_FONT)
     LG.setColor(0, 1, 0, 1)
-    loveUtils.printCenter("Options > Visuals", K.MENUS_X0)
+    loveUtils.printCenter("Options > Visuals", K.MENUS_TITLE_Y0)
 
     self.render(K.MENUS_X0, K.MENUS_Y0)
   end

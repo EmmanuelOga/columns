@@ -34,7 +34,7 @@ local function optionsMenu(game)
     LG.setFont(K.TITLE_FONT)
     LG.setColor(1, 0, 0, 1)
     local d = K.TITLE_FONT:getHeight("X") / 3
-    local y = K.MENUS_X0
+    local y = K.MENUS_TITLE_Y0
     loveUtils.printCenter("GAME", y - d)
     loveUtils.printCenter("OVER", y + d)
 
