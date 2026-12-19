@@ -34,6 +34,8 @@ local synth   = require("tests.support.synth")
 local policy  = require("tests.support.policy")
 local harness = require("tests.support.harness")
 local report  = require("tests.support.report")
+local recording = require("game.recording")
+local serialize = require("utils.serialize")
 
 local args = { seconds = 20, seed = 1, maxTicks = 15000, shrink = 120 }
 do
@@ -150,6 +152,17 @@ local function onFailure(game, result, ticksBefore)
   if fh then fh:write(text); fh:close() end
   say("%s", text)
   say("shrunk to %d frames in %d runs; reproduction written to %s", #shrunk, runs, path)
+  -- a real level: the game's recording too, for the terminal's replay viewer
+  if game.number and final.session then
+    local rec = string.gsub(path, "%.lua$", ".rec")
+    local data = recording.export(final.session.recording, final.session.state)
+    local rh = io.open(rec, "w")
+    if rh then
+      rh:write("return " .. serialize(data))
+      rh:close()
+      say("recording written to %s (mise run tui -- --replay %s; mise run replay -- %s)", rec, rec, rec)
+    end
+  end
 end
 
 local COLUMNS = {

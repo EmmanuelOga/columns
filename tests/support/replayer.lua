@@ -1,4 +1,5 @@
--- tests.support.replayer: replays a game.recording headless through game.session and checks
+-- tests.support.replayer: replays a game.recording headless (frontends.headless.playRecording:
+-- game.session step by step, as the terminal's replay viewer does) and checks
 -- it like the fuzzer does (tests.support.invariants at every tick, game.frame's drawing against
 -- the state and the events, trips back), then prints the ticks around each mark. Pure Lua; used by
 -- tools/replay.lua and by the smoke test inside LÖVE.
@@ -21,8 +22,8 @@ local sim        = require("core.sim")
 local board      = require("core.board")
 local timeline   = require("core.timeline")
 local frame      = require("game.frame")
-local session    = require("game.session")
 local recording  = require("game.recording")
+local headless   = require("frontends.headless")
 local invariants = require("tests.support.invariants")
 local drawcheck  = require("tests.support.drawcheck")
 local report     = require("tests.support.report")
@@ -78,9 +79,6 @@ end
 function replayer.run(data, o)
   local say = o.print or function() end
   local before, after = o.before or 120, o.after or 60
-  local level = o.loadLevel(data.level)
-  local s = session.new(level, { seed = data.seed, w = data.w, h = data.h, config = data.config,
-                                 levelNumber = data.level, version = data.version })
   local dc = drawcheck.new(0)
   local frames = frame.new()
   local summary = { steps = 0, rewinds = 0, marks = 0, expected = data.final }
@@ -121,52 +119,60 @@ function replayer.run(data, o)
     return message
   end
 
-  for _, e in ipairs(recording.entries(data)) do
-    if e.kind == "step" then
-      step = step + 1
-      local beforeState = sim.snapshot(s.state)
-      local events = session.step(s, e.input)
-      local state = s.state
-      local entry = { step = step, from = beforeState.tick, input = e.input, events = events }
-      local err = invariants.check(beforeState, e.input, events, state)
-      drawcheck.events(dc, events, state.tick, state.config, beforeState)
-      if not err then
-        for _, alpha in ipairs{ 0, 0.5, 0.999 } do
-          local d = drawcheck.check(dc, state, frame.at(frames, s.timeline, state.tick + alpha), state.tick + alpha)
-          if d then err = string.format("drawn at tick %d + %.3f: %s", state.tick, alpha, d); break end
-        end
-      end
-      if err then entry.violation = violation(err, state.tick) end
-      entry.state = sim.snapshot(state)
-      summary.steps = step
-      record(entry)
-    elseif e.kind == "rewind" or e.kind == "travel" then
-      -- format 1: a rewind pressed at tick e.tick (game.session's rule chooses how far back);
-      -- format 2: the game went back to tick e.tick.
-      local from = s.state.tick
-      if e.kind == "rewind" and from ~= e.tick and not summary.desync then
-        summary.desync = string.format("the recording rewinds at tick %d, the replay is at tick %d", e.tick, from)
-        say("WARNING: " .. summary.desync)
-      end
-      if e.kind == "travel" and e.tick > from and not summary.desync then
-        summary.desync = string.format("the recording goes back to tick %d, the replay is only at tick %d", e.tick, from)
-        say("WARNING: " .. summary.desync)
-      end
-      local to = e.kind == "rewind" and replayer.legacyRewindTarget(s) or math.min(e.tick, from)
-      if to then session.travel(s, to) end
-      local err = invariants.checkState(s.state)
-      if err then violation("after going back to tick " .. s.state.tick .. ": " .. err, s.state.tick) end
-      drawcheck.truncate(dc, s.state.tick)
-      summary.rewinds = summary.rewinds + 1
-      record({ step = step, from = from, rewind = true, state = sim.snapshot(s.state), events = {}, violation = err })
-    elseif e.kind == "mark" then
-      summary.marks = summary.marks + 1
-      local w = { tick = e.tick, lines = {}, left = after }
-      for _, r in ipairs(ring) do w.lines[#w.lines + 1] = r end
-      w.lines[#w.lines + 1] = { step = step, from = s.state.tick, mark = e.tick, state = sim.snapshot(s.state), events = {} }
-      open[#open + 1] = w
-    end
+  local s
+  local beforeState
+  local on = {}
+  on.stop = function(e, sess)
+    s = sess
+    if e.kind == "step" then beforeState = sim.snapshot(s.state) end
+    return false
   end
+  on.step = function(e, events)
+    step = step + 1
+    local state = s.state
+    local entry = { step = step, from = beforeState.tick, input = e.input, events = events }
+    local err = invariants.check(beforeState, e.input, events, state)
+    drawcheck.events(dc, events, state.tick, state.config, beforeState)
+    if not err then
+      for _, alpha in ipairs{ 0, 0.5, 0.999 } do
+        local d = drawcheck.check(dc, state, frame.at(frames, s.timeline, state.tick + alpha), state.tick + alpha)
+        if d then err = string.format("drawn at tick %d + %.3f: %s", state.tick, alpha, d); break end
+      end
+    end
+    if err then entry.violation = violation(err, state.tick) end
+    entry.state = sim.snapshot(state)
+    summary.steps = step
+    record(entry)
+  end
+  -- format 1: a rewind pressed at tick e.tick (game.session's rule then chose how far back);
+  -- format 2: the game went back to tick e.tick.
+  on.travel = function(e, from)
+    if e.kind == "rewind" and from ~= e.tick and not summary.desync then
+      summary.desync = string.format("the recording rewinds at tick %d, the replay is at tick %d", e.tick, from)
+      say("WARNING: " .. summary.desync)
+    end
+    if e.kind == "travel" and e.tick > from and not summary.desync then
+      summary.desync = string.format("the recording goes back to tick %d, the replay is only at tick %d", e.tick, from)
+      say("WARNING: " .. summary.desync)
+    end
+    if e.kind == "rewind" then return replayer.legacyRewindTarget(s) or false end
+    return math.min(e.tick, from)
+  end
+  on.travelled = function(_, from)
+    local err = invariants.checkState(s.state)
+    if err then violation("after going back to tick " .. s.state.tick .. ": " .. err, s.state.tick) end
+    drawcheck.truncate(dc, s.state.tick)
+    summary.rewinds = summary.rewinds + 1
+    record({ step = step, from = from, rewind = true, state = sim.snapshot(s.state), events = {}, violation = err })
+  end
+  on.mark = function(e)
+    summary.marks = summary.marks + 1
+    local w = { tick = e.tick, lines = {}, left = after }
+    for _, r in ipairs(ring) do w.lines[#w.lines + 1] = r end
+    w.lines[#w.lines + 1] = { step = step, from = s.state.tick, mark = e.tick, state = sim.snapshot(s.state), events = {} }
+    open[#open + 1] = w
+  end
+  s = headless.playRecording(data, o.loadLevel, on)
   -- marks near the end: show what there is
   for _, w in ipairs(open) do
     w.left = 0

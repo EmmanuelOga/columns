@@ -34,7 +34,7 @@ do
   end
 end
 
-local ACTION = { l = "left", r = "right", u = "rotateUp", d = "rotateDown", s = "softDrop", h = "hardDrop", w = "rewind" }
+local ACTION = require("frontends.headless").ACTION -- the frame events' letters
 
 -- a canonical dump (sorted keys, the level left out) and a polynomial hash of it.
 local function dump(v, out)

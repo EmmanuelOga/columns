@@ -1,6 +1,7 @@
--- tests.support.harness: plays one game headless through game.session (exactly what the game
--- screen drives: game.input, the playhead and its rate, the rewind key, core.timeline and
--- core.sim, game.frame, the recording) frame by frame and checks it:
+-- tests.support.harness: plays one game headless through game.app, the loop every front end
+-- drives (frontends.headless applies the frame events: game.input, the playhead and its rate,
+-- the rewind key, core.timeline and core.sim, game.frame, the sounds, the recording), frame by
+-- frame, and checks it:
 --   * tests.support.invariants after every sim step;
 --   * a release of the rewind key truncates the timeline at the playhead's tick and restores
 --     the state the harness saw at that tick, keeps the playhead's fraction, resets game.input;
@@ -19,8 +20,12 @@
 --   * continuity: between consecutive playhead times (some frames), nothing drawn jumps but at
 --     a spawn, a rotation, game over or the new bottom row of a rising floor
 --     (framecheck.continuity);
---   * the sounds of a forward frame (game.frame.cues) include the crackers of every clear stepped
---     and the crash of every clearing phase that ended;
+--   * the sounds game.app played in each update are exactly game.frame.cues of the update (drawn
+--     again by another cache) and the frame's own, none while rewinding (the rewind loop instead,
+--     at the rewind speed, silenced by the release), and include the crackers of every clear
+--     stepped and the crash of every clearing phase that ended;
+--   * every key press the game accepted acts on the first tick stepped after it;
+--   * the frame checked is the one game.app presented;
 --   * on some ticks, a snapshot restored and stepped with the same inputs stays identical to
 --     the game for a while (snapshot / restore / replay).
 --
@@ -44,8 +49,9 @@ local sim        = require("core.sim")
 local cell       = require("core.cell")
 local input      = require("game.input")
 local timeline   = require("core.timeline")
-local session    = require("game.session")
 local frame      = require("game.frame")
+local view       = require("game.view")
+local headless   = require("frontends.headless")
 local invariants = require("tests.support.invariants")
 local drawcheck  = require("tests.support.drawcheck")
 local framecheck = require("tests.support.framecheck")
@@ -55,38 +61,11 @@ local harness = {}
 harness.RING = 300
 local SAMPLE = 97 -- besides the ring, the state of one tick in SAMPLE is kept for the whole game
 
-harness.LETTERS = { left = "l", right = "r", rotateUp = "u", rotateDown = "d", softDrop = "s", hardDrop = "h", rewind = "w" }
-local ACTION = {}
-for a, l in pairs(harness.LETTERS) do ACTION[l] = a end
-harness.ACTION = ACTION
-
-function harness.encode(frames)
-  local out = {}
-  for _, evs in ipairs(frames) do
-    if #evs == 0 then
-      if type(out[#out]) == "number" then out[#out] = out[#out] + 1 else out[#out + 1] = 1 end
-    else
-      out[#out + 1] = table.concat(evs)
-    end
-  end
-  for i, v in ipairs(out) do out[i] = tostring(v) end
-  return table.concat(out, " ")
-end
-
-function harness.decode(text)
-  local frames = {}
-  for token in string.gmatch(text, "%S+") do
-    local n = tonumber(token)
-    if n then
-      for _ = 1, n do frames[#frames + 1] = {} end
-    else
-      local evs = {}
-      for ev in string.gmatch(token, "[%+%-<~%*][^%+%-<~%*]+") do evs[#evs + 1] = ev end
-      frames[#frames + 1] = evs
-    end
-  end
-  return frames
-end
+-- the frame events are frontends.headless's (it applies them through game.app)
+harness.LETTERS = headless.LETTERS
+harness.ACTION = headless.ACTION
+harness.encode = headless.encode
+harness.decode = headless.decode
 
 local function copy(v)
   if type(v) ~= "table" then return v end
@@ -146,9 +125,15 @@ local function keyOf(T) return string.format("%.17g", T) end
 
 function harness.run(o)
   local stats = o.stats
-  local s = session.new(o.level, o.opts)
+  local hopts = {}
+  for k, v in pairs(o.opts or {}) do hopts[k] = v end
+  hopts.options = {}
+  local h = headless.new(o.level, hopts) -- the game, through game.app's loop
+  local g = h.game
+  local s = g.session
   local tl = s.timeline
-  local keys = input.new()
+  local keys = g.keys
+  local pressed = {} -- game actions pressed (and accepted) since the last tick stepped
   local dc = drawcheck.new(0)
   local cacheB = frame.new() -- the checker's own frame cache: random orders
   local result = { inputs = {}, ticks = 0, session = s }
@@ -170,7 +155,7 @@ function harness.run(o)
   local function stateAt(n) if n == timeline.head(tl) then return s.state end return timeline.at(tl, n) end
 
   local function drawn(T, why)
-    local data = session.frame(s)
+    local data = h.last -- the frame the game presented
     local n = data.tick
     local d = drawcheck.check(dc, stateAt(n), data, T)
     if d then return string.format("%s, drawn at T = %.4f (tick %d): %s", why, T, n, d) end
@@ -291,6 +276,63 @@ function harness.run(o)
     return false
   end
 
+  -- the sounds game.app played in the last update: exactly game.frame.cues of (T0, T] (computed
+  -- again by another cache) and the frame's own (the rolling score, an overlapping piece, the
+  -- timer's alarm), none while rewinding (the rewind loop instead, at the rewind speed), and
+  -- the crackers of every clear stepped and the crash of every clearing phase that ended
+  local function cuesCheck(T0, T, steps, head)
+    local played = {}
+    for i = #h.cues, 1, -1 do
+      local c = h.cues[i]
+      if c.update ~= h.updates then break end
+      table.insert(played, 1, c)
+    end
+    if s.isRewinding then
+      if #played > 0 then return #played .. " sounds played while rewinding (" .. played[1].name .. ")" end
+      if h.rewindSound ~= -s.rate then return "the rewind sound is at " .. tostring(h.rewindSound) .. ", the rewind speed is " .. -s.rate end
+      return nil
+    end
+    if h.rewindSound ~= nil then return "the rewind sound plays while not rewinding" end
+    if T <= T0 then
+      if #played > 0 then return #played .. " sounds played in an update that did not go forward" end
+      return nil
+    end
+    local want = frame.cues(cacheB, tl, T0, T, g.options)
+    local data = h.last
+    if data.score.rolling then want[#want + 1] = { name = "score" } end
+    if data.piece and data.piece.blink then want[#want + 1] = { name = "nonfit" } end
+    if o.level.timer and data.timer and view.timerCritical(data.timer) then want[#want + 1] = { name = "alarm" } end
+    local function show(list)
+      local out = {}
+      for _, c in ipairs(list) do out[#out + 1] = c.name end
+      return table.concat(out, ",")
+    end
+    local same = #want == #played
+    for i = 1, #want do
+      local a, b = want[i], played[i]
+      if not b or a.name ~= b.name or a.pitch ~= b.pitch or a.volume ~= b.volume then same = false; break end
+    end
+    if not same then
+      return string.format("for (%.4f, %.4f] the game played [%s], expected [%s]", T0, T, show(played), show(want))
+    end
+    local have = {}
+    for _, c in ipairs(played) do have[c.name] = (have[c.name] or 0) + 1 end
+    local need = {}
+    for _, st in ipairs(steps) do
+      for _, e in ipairs(st.events) do if e.type == "cleared" then need.crackers = (need.crackers or 0) + 1 end end
+    end
+    for _, r in ipairs(dc.recs) do
+      local e = r.kind == "clear" and r.tick + s.state.config.clearTicks
+      if e and e > T0 and e <= T and e <= head then need.destroy = (need.destroy or 0) + 1 end
+    end
+    for name, nWant in pairs(need) do
+      if (have[name] or 0) < nWant then
+        return string.format("%d %s sounds for (%.4f, %.4f], expected %d", have[name] or 0, name, T0, T, nWant)
+      end
+    end
+    return nil
+  end
+
   local hooks = {}
   local before, stepFailure
   hooks.actions = function(tick, actions)
@@ -346,77 +388,69 @@ function harness.run(o)
 
     local beforeFrame = sim.snapshot(s.state)
     local ok, err = pcall(function()
-      local dticks = 1
-      for _, ev in ipairs(evs) do
-        local sign, rest = string.sub(ev, 1, 1), string.sub(ev, 2)
-        if sign == "<" then
-          local to = math.max(0, timeline.head(tl) - tonumber(rest))
-          if s.isRewinding then session.stopRewind(s, keys) end
-          session.travel(s, to)
-          count(stats, "travels")
-          forget(to)
-          dropSamples(to + 1)
-          replay = nil
-          local want = known[to] or (spawns[#spawns].tick == to and spawns[#spawns]) or nil
-          local fl = afterTrip("travel", f, beforeFrame, want)
+      local on = {}
+      on.travel = function(to)
+        count(stats, "travels")
+        forget(to)
+        dropSamples(to + 1)
+        replay = nil
+        local want = known[to] or (spawns[#spawns].tick == to and spawns[#spawns]) or nil
+        local fl = afterTrip("travel", f, beforeFrame, want)
+        if fl then return fl end
+        lastT = s.T
+        return nil
+      end
+      on.rate = function() count(stats, "rates") end
+      on.press = function(action, res, accepted, phase)
+        if action == "rewind" then
+          if res == "rewind" then
+            count(stats, "rewinds")
+            if phase ~= "falling" then count(stats, "rewinds_" .. phase) end
+          end
+        elseif accepted then
+          pressed[#pressed + 1] = action
+        end
+        return nil
+      end
+      on.release = function(action, t, T, head)
+        if action ~= "rewind" or t == nil then return nil end
+        pressed = {} -- (game.input is reset: the presses before it are forgotten)
+        if T < head and t ~= math.floor(T) then
+          return fail(result, f, "rewind", string.format("released at T = %.4f, the timeline was truncated at %d", T, t))
+        end
+        if s.T ~= T then return fail(result, f, "rewind", "the release moved the playhead") end
+        for _, a in ipairs(input.ACTIONS) do
+          if input.held(keys, a) then return fail(result, f, "rewind", "the key of " .. a .. " is still held after the release") end
+        end
+        if h.rewindSound ~= nil then return fail(result, f, "cues", "the rewind sound plays on after the release") end
+        if t < head then
+          count(stats, "releases")
+          count(stats, "rewound", head - t)
+          forget(t)
+          local want = known[t] or (spawns[#spawns].tick == t and spawns[#spawns]) or nil
+          local fl = afterTrip("rewind", f, beforeFrame, want)
           if fl then return fl end
-          lastT = s.T
-        elseif sign == "~" then
-          dticks = tonumber(rest)
-        elseif sign == "*" then
-          session.setRate(s, tonumber(rest))
-          count(stats, "rates")
-        else
-          local action = ACTION[rest]
-          if action == "rewind" then
-            if sign == "+" then
-              local phase = s.state.phase
-              if session.startRewind(s) then
-                count(stats, "rewinds")
-                if phase ~= "falling" then count(stats, "rewinds_" .. phase) end
-              end
-            elseif s.isRewinding then
-              local head, T = timeline.head(tl), s.T
-              local t = session.stopRewind(s, keys)
-              if T < head and t ~= math.floor(T) then
-                return fail(result, f, "rewind", string.format("released at T = %.4f, the timeline was truncated at %d", T, t))
-              end
-              if s.T ~= T then return fail(result, f, "rewind", "the release moved the playhead") end
-              for _, a in ipairs(input.ACTIONS) do
-                if input.held(keys, a) then return fail(result, f, "rewind", "the key of " .. a .. " is still held after the release") end
-              end
-              if t < head then
-                count(stats, "releases")
-                count(stats, "rewound", head - t)
-                forget(t)
-                local want = known[t] or (spawns[#spawns].tick == t and spawns[#spawns]) or nil
-                local fl = afterTrip("rewind", f, beforeFrame, want)
-                if fl then return fl end
-                -- play the forgotten future again with the same inputs, or forget its frames
-                if (f + checkSeed) % 3 == 0 then
-                  -- (a release during a replay keeps the replay's end: the inputs up to it are
-                  -- still those of the samples' pass)
-                  if not replay then oldInputs = {} end
-                  for k = t + 1, head do oldInputs[k] = inputs[k] end
-                  replay = math.max(replay or 0, head)
-                  count(stats, "replays")
-                else
-                  replay = nil
-                  oldInputs = {}
-                  dropSamples(t + 1)
-                end
-              end
-            end
-          elseif sign == "+" then
-            if session.accepts(s, action) then input.press(keys, action) end
-          elseif sign == "-" then
-            input.release(keys, action)
+          -- play the forgotten future again with the same inputs, or forget its frames
+          if (f + checkSeed) % 3 == 0 then
+            -- (a release during a replay keeps the replay's end: the inputs up to it are
+            -- still those of the samples' pass)
+            if not replay then oldInputs = {} end
+            for k = t + 1, head do oldInputs[k] = inputs[k] end
+            replay = math.max(replay or 0, head)
+            count(stats, "replays")
+          else
+            replay = nil
+            oldInputs = {}
+            dropSamples(t + 1)
           end
         end
+        return nil
       end
 
-      local T0 = s.T
-      local steps = session.advance(s, dticks, keys, hooks)
+      local replaying = replay -- (the ticks up to it take the forgotten future's inputs)
+      local stop, _, steps = headless.frame(h, evs, on, hooks)
+      if stop then return stop end
+      local T0 = h.T0 -- the playhead after the frame's events, before the update
       if stepFailure then
         local sf = stepFailure
         stepFailure = nil
@@ -426,6 +460,20 @@ function harness.run(o)
       if replay and timeline.head(tl) >= replay then replay = nil end
       count(stats, "ticks", #steps)
       count(stats, "frames")
+
+      -- every key press the game accepted acts on the first tick stepped after it (game.input:
+      -- presses are queued; a replay of a forgotten future replaces the inputs)
+      if #steps > 0 then
+        if not (replaying and steps[1].tick <= replaying) then
+          for _, a in ipairs(pressed) do
+            if not steps[1].actions[a] then
+              return fail(result, f, "input", "the press of " .. a .. " did not act on tick " .. steps[1].tick,
+                { after = sim.snapshot(s.state), actions = steps[1].actions })
+            end
+          end
+        end
+        pressed = {}
+      end
 
       -- the timeline against the harness's own snapshots: a tick now and then, a scrub rarely
       local head = timeline.head(tl)
@@ -450,32 +498,16 @@ function harness.run(o)
         count(stats, "scrubChecks")
       end
 
-      -- what is drawn at the playhead
+      -- what the game presented at the playhead
       local d = drawn(T, "frame " .. f)
       if d then
         local lastStep = steps[#steps]
         return fail(result, f, "draw", d, { after = sim.snapshot(s.state), events = lastStep and lastStep.events, actions = lastStep and lastStep.actions })
       end
 
-      -- the sounds of a forward frame
-      if T > T0 and not s.isRewinding then
-        local cues = frame.cues(cacheB, tl, T0, T, OPTS)
-        local have = {}
-        for _, c in ipairs(cues) do have[c.name] = (have[c.name] or 0) + 1 end
-        local want = {}
-        for _, st in ipairs(steps) do
-          for _, e in ipairs(st.events) do if e.type == "cleared" then want.crackers = (want.crackers or 0) + 1 end end
-        end
-        for _, r in ipairs(dc.recs) do
-          local e = r.kind == "clear" and r.tick + s.state.config.clearTicks
-          if e and e > T0 and e <= T and e <= head then want.destroy = (want.destroy or 0) + 1 end
-        end
-        for name, nWant in pairs(want) do
-          if (have[name] or 0) < nWant then
-            return fail(result, f, "cues", string.format("%d %s sounds for (%.4f, %.4f], expected %d", have[name] or 0, name, T0, T, nWant))
-          end
-        end
-      end
+      -- the sounds the game played in this update
+      local e = cuesCheck(T0, T, steps, head)
+      if e then return fail(result, f, "cues", e) end
 
       -- purity: keep the forward pass's frames; compare them when passed again
       if T > lastT then
