@@ -2,15 +2,18 @@
 --
 -- It computes nothing about the rules: the level's score is state.score (core.score). It adds
 -- what the core does not keep: totals carried over from the previous levels of a run, keys
--- pressed, and the rolling number shown on screen. Pure (no love); the drawing is in
+-- pressed, play time across rewinds, rewinds, and the rolling number shown on screen. Pure (no love); the drawing is in
 -- game/render/scores.lua.
 --
 --   local keeper = scoreKeeper()
 --   keeper.attach(state)        a level starts with this sim state; the totals of the state
 --                               attached before are carried over when it played another
---                               level (a state of the same level, e.g. one restored from a
---                               snapshot, just replaces it)
+--                               level. A state of the same level (one restored from a
+--                               snapshot by a rewind) replaces it: score and matches are the
+--                               restored state's, but play time does not go back (the ticks
+--                               played in the abandoned future stay counted)
 --   keeper.keyPress()
+--   keeper.rewound()            one rewind happened (counted per level and in total)
 --   keeper.totals()             -> see below
 --   keeper.totalScore()
 --   keeper.stats()              -> rows for the pause / next level screens
@@ -111,6 +114,7 @@ function scoreKeeper.statsRows(t)
   row("title", "Level Stats")
   row("data", "Level Play Time", scoreKeeper.timeString(t.levelTicks / tps))
   row("data", "Level Matches", t.levelMatches)
+  if t.levelRewinds > 0 then row("data", "Level Rewinds", t.levelRewinds) end
 
   local seconds, kps = t.totalTicks / tps, 0
   if seconds > 0 then kps = math.ceil(t.keys / seconds * 100) / 100 end
@@ -118,6 +122,7 @@ function scoreKeeper.statsRows(t)
   row("title", "Cumulative Stats")
   row("data", "Total Play Time", scoreKeeper.timeString(seconds))
   row("data", "Keys Pressed", t.keys .. " (" .. kps .. " K.P.S.)")
+  if t.rewinds > 0 then row("data", "Rewinds", t.rewinds) end
 
   row()
   row("data", "Total Matches", t.matches)
@@ -149,29 +154,39 @@ end
 local function new()
   local self = {}
   -- totals of the levels played before the current one.
-  local base = { score = 0, matches = 0, ticks = 0, combos = {}, multiple = 0, longMatches = 0 }
+  local base = { score = 0, matches = 0, ticks = 0, combos = {}, multiple = 0, longMatches = 0, rewinds = 0 }
   local keys, shown, state = 0, 0, nil
+  -- this level: ticks played in futures a rewind abandoned, and rewinds.
+  local lostTicks, levelRewinds = 0, 0
 
   local function fold(s)
     local sc = s.score
     base.score = base.score + sc.score
     base.matches = base.matches + sc.matches
-    base.ticks = base.ticks + s.tick
+    base.ticks = base.ticks + s.tick + lostTicks
+    base.rewinds = base.rewinds + levelRewinds
     base.multiple = base.multiple + sc.multiple
     base.longMatches = base.longMatches + sc.longMatches
     addCombos(base.combos, sc.combos, sc.combo) -- a combo still running when the level ended counts
   end
 
   function self.attach(newState)
-    if state and state.level ~= newState.level then fold(state) end
+    if state and state.level ~= newState.level then
+      fold(state)
+      lostTicks, levelRewinds = 0, 0
+    elseif state then
+      lostTicks = lostTicks + math.max(0, state.tick - newState.tick)
+    end
     state = newState
   end
 
   function self.keyPress() keys = keys + 1 end
 
+  function self.rewound() levelRewinds = levelRewinds + 1 end
+
   function self.totals()
     local sc = state and state.score or { score = 0, matches = 0, levelMatches = 0, combos = {}, combo = 0, multiple = 0, longMatches = 0 }
-    local tick = state and state.tick or 0
+    local tick = (state and state.tick or 0) + lostTicks
     local combos = {}
     addCombos(combos, base.combos)
     addCombos(combos, sc.combos, sc.combo)
@@ -185,6 +200,8 @@ local function new()
       combos = combos,
       multiple = base.multiple + sc.multiple,
       longMatches = base.longMatches + sc.longMatches,
+      levelRewinds = levelRewinds,
+      rewinds = base.rewinds + levelRewinds,
     }
   end
 

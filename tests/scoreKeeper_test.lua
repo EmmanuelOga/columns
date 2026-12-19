@@ -84,7 +84,8 @@ context("game.scoreKeeper", function()
 
     test("formats time from ticks and keys per second", function()
       local rows = scoreKeeper.statsRows{ score = 10, matches = 3, levelMatches = 3, levelTicks = 150,
-        totalTicks = 150 + 60 * 61, keys = 5, combos = { [1] = 2, [3] = 1 }, multiple = 2, longMatches = 0 }
+        totalTicks = 150 + 60 * 61, keys = 5, combos = { [1] = 2, [3] = 1 }, multiple = 2, longMatches = 0,
+        levelRewinds = 0, rewinds = 0 }
       assert_equal(stat(rows, "Level Play Time"), "00:02")
       assert_equal(stat(rows, "Total Play Time"), "01:03")
       assert_equal(stat(rows, "Keys Pressed"), "5 (0.08 K.P.S.)")
@@ -93,6 +94,15 @@ context("game.scoreKeeper", function()
       assert_equal(stat(rows, "   * Simultaneous"), 2)
       assert_nil(stat(rows, "   * Long Matches"))
       assert_equal(stat(rows, "TOTAL SCORE"), 10)
+      assert_nil(stat(rows, "Level Rewinds"))
+      assert_nil(stat(rows, "Rewinds"))
+    end)
+
+    test("shows rewinds when there were some", function()
+      local rows = scoreKeeper.statsRows{ score = 0, matches = 0, levelMatches = 0, levelTicks = 0,
+        totalTicks = 0, keys = 0, combos = {}, multiple = 0, longMatches = 0, levelRewinds = 2, rewinds = 5 }
+      assert_equal(stat(rows, "Level Rewinds"), 2)
+      assert_equal(stat(rows, "Rewinds"), 5)
     end)
 
     test("shows 0 K.P.S. before any time has passed", function()
@@ -168,17 +178,86 @@ context("game.scoreKeeper", function()
       assert_equal(t.keys, 1)
     end)
 
-    test("a state of the same level replaces the attached one without carrying it over", function()
+    test("a state of the same level replaces the attached one; play time does not go back", function()
       local lvl = level({ n(1), n(1), n(1) })
       local state = sim.new(lvl, { seed = 1, w = 5, h = 8, config = CONFIG })
       local keeper = scoreKeeper()
       keeper.attach(state)
       local snapshot = sim.snapshot(state)
       playToClear(state)
+      local played = state.tick
       assert_greater_than(keeper.totalScore(), 0)
       keeper.attach(sim.restore(snapshot))
       assert_equal(keeper.totalScore(), 0)
-      assert_equal(keeper.totals().totalTicks, 0)
+      assert_equal(keeper.totals().totalTicks, played)
+      assert_equal(keeper.totals().levelTicks, played)
+    end)
+
+    test("across rewinds and levels: totals are neither double counted nor lost", function()
+      local history = require("game.history")
+      local lvl = level({ n(1), n(1), n(1) }, { map = "| . . . 2 . |", legend = {} })
+      local keeper = scoreKeeper()
+      local state = sim.new(lvl, { seed = 1, w = 5, h = 8, config = CONFIG })
+      local h = history.new()
+      history.record(h, state)
+      keeper.attach(state)
+      local played = 0
+      local function play(ticks, input)
+        for _ = 1, ticks do
+          history.observe(h, state, sim.step(state, input))
+          played = played + 1
+          keeper.keyPress()
+        end
+      end
+      local function rewind()
+        state = history.rewind(h, state)
+        keeper.attach(state)
+        keeper.rewound()
+      end
+
+      play(200, { hardDrop = true })   -- pieces lock, gems clear
+      local before = keeper.totals()
+      assert_greater_than(before.score, 0)
+      assert_equal(before.totalTicks, played)
+
+      rewind(); rewind(); rewind()
+      local t = keeper.totals()
+      assert_equal(t.score, state.score.score)      -- the restored level's score, once
+      assert_equal(t.matches, state.score.matches)
+      assert_equal(t.levelTicks, played)            -- time and keys do not go back
+      assert_equal(t.totalTicks, played)
+      assert_equal(t.keys, played)
+      assert_equal(t.levelRewinds, 3)
+      assert_equal(t.rewinds, 3)
+
+      play(50)
+      t = keeper.totals()
+      assert_equal(t.levelTicks, played)
+      local scoreOfFirst, matchesOfFirst = state.score.score, state.score.matches
+
+      -- the next level: the first level's totals are carried over once, its rewinds too.
+      local second = sim.new(level({ n(1), n(2), n(3) }), { seed = 2, w = 5, h = 8, config = CONFIG })
+      keeper.attach(second)
+      for _ = 1, 7 do sim.step(second) end
+      t = keeper.totals()
+      assert_equal(t.score, scoreOfFirst + second.score.score)
+      assert_equal(t.matches, matchesOfFirst + second.score.matches)
+      assert_equal(t.totalTicks, played + 7)
+      assert_equal(t.levelTicks, 7)
+      assert_equal(t.levelRewinds, 0)
+      assert_equal(t.rewinds, 3)
+
+      -- a rewind in the second level does not fold the first one again.
+      local h2 = history.new()
+      history.record(h2, second)
+      keeper.attach(history.rewind(h2, second))
+      keeper.rewound()
+      t = keeper.totals()
+      assert_equal(t.score, scoreOfFirst)
+      assert_equal(t.matches, matchesOfFirst)
+      assert_equal(t.totalTicks, played + 7)
+      assert_equal(t.levelRewinds, 1)
+      assert_equal(t.rewinds, 4)
     end)
 
     test("rolls the shown score up to the total", function()
