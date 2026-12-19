@@ -12,7 +12,7 @@ local gen       = require("tests.support.gen")
 local show      = require("tests.support.show")
 local reference = require("tests.support.reference")
 
-local CASES = 500
+local CASES = 800
 
 local function runKey(r)
   local cells = {}

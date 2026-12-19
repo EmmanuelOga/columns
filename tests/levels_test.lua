@@ -31,7 +31,7 @@ local function pieces(level, seed, count)
     end
     local ctx = { index = i, cells = cells, random = function(n)
       local v
-      if n then ctxSeed, v = rng.int(ctxSeed, n) else ctxSeed, v = rng.float(ctxSeed) end
+      ctxSeed, v = rng.int(ctxSeed, n)
       return v
     end }
     out[#out + 1] = level.newPiece and level.newPiece(ctx) or ctx.cells
@@ -110,6 +110,23 @@ context("levels", function()
       end)
     end)
   end
+
+  -- core.sim applies no gravity and no clear to a level map: a map with a floating gem, a run
+  -- or a burn gem would be on the board while the first piece falls (tests/support/invariants.lua
+  -- requires a settled board with nothing to clear whenever a piece spawns).
+  test("every level map is settled and has nothing to clear", function()
+    local gravity, match = require("core.gravity"), require("core.match")
+    for _, number in ipairs(NUMBERS) do
+      local level = load(number)
+      if level.map then
+        local b = board.parse(level.map, level.legend, 21)
+        local moved = gravity.apply(board.copy(b))
+        assert_equal(#moved, 0)
+        assert_equal(match.find(b, level.mins).count, 0)
+        for i = 1, b.w * b.h do assert_not_equal(cell.kind(b[i]), "burn") end
+      end
+    end
+  end)
 
   test("levels cannot reach math.random", function()
     local env = loader.env()

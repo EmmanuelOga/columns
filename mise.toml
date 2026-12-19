@@ -8,8 +8,8 @@ description = "Static checks with luacheck (config: .luacheckrc)"
 run = "luacheck ."
 
 [tasks.test]
-description = "Run the telescope tests"
-run = ["tsc --load=tests/helper.lua tests/*_test.lua", "tsc tests/core/*_test.lua"]
+description = "Run the telescope tests (with the property tests) and a short fixed-seed fuzz run"
+run = ["tsc --load=tests/helper.lua tests/*_test.lua", "tsc tests/core/*_test.lua", "lua tools/fuzz.lua --games 8 --seed 1 --max-ticks 2500 --shrink 30 --quiet"]
 
 [tasks.fuzz]
 description = "Fuzz the game headless (plain Lua): mise run fuzz -- --seconds 600 --seed 7 --level 5 --verbose"
