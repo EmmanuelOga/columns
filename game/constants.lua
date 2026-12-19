@@ -189,7 +189,6 @@ K.update = function()
 
   K.PARTICLES_BASE_SIZE = 2 ^ math.ceil(mathx.log2(K.GEM_SIZE * 3))
   K.PARTICLES_INTENSITY = 0.75
-  K.PARTICLE_BUFFER_PER_CEL = 100
 
   -- fonts
   K.TITLE_FONT   = LG.newFont('media/fonts/virgo.ttf', math.min(w, h) / 4)

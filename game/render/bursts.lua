@@ -4,7 +4,6 @@ local K = require("game.constants")
 local LG = love.graphics
 
 local hsl = require("utils.hsl")
-local dynArray = require("utils.dynArray")
 local glitter = require("game.render.gems.glitter")
 
 local unit = 16
@@ -29,15 +28,20 @@ local function glitterImage(r, g, b, alpha)
   return canvas
 end
 
--- Setup a particle system
-local function burstPS(x, y, image)
-  local p = LG.newParticleSystem(image, K.PARTICLE_BUFFER_PER_CEL)
+-- one burst lasts as long as the explode() call says; while it lasts, its cell emits this many
+-- particles per second (what each cell's own ParticleSystem used to emit).
+local RATE = 75
+local BUFFER_SIZE = 4096 -- particles alive at once, per colour
 
-  p:setEmissionRate( 75 )
+-- the particle system of one colour. It never emits by itself (emission rate 0): update()
+-- moves it to each bursting cell and emits that cell's share there.
+local function burstPS(image)
+  local p = LG.newParticleSystem(image, BUFFER_SIZE)
+
+  p:setEmissionRate(0)
 
   p:setLinearAcceleration(0, 2000) -- gravity
   p:setParticleLifetime(2, 4)
-  p:setPosition(x, y)
 
   p:setOffset(K.PARTICLES_BASE_SIZE / 2, K.PARTICLES_BASE_SIZE / 2) -- rotation offset
   p:setSpin(2, 5)
@@ -50,75 +54,75 @@ local function burstPS(x, y, image)
   p:setRadialAcceleration( 50, 50 )
   p:setTangentialAcceleration( 50, 50 )
 
+  p:start() -- emit() does nothing on a stopped system
   return p
 end
 
--- factory method for the battery of bursts (particle systems)
-local function bursts()
-  local battery = dynArray()
+local emitted = 0 -- particles emitted so far (the smoke test checks a clear emitted some)
 
+-- factory method for the bursts: one particle system per gem colour, drawn at the board's
+-- origin; positions are in board units (a cell's centre is ((x - 0.5), (y - 0.5)) * K.GEM_SIZE).
+local function bursts()
+  local systems = {}
   for i = 1, K.NUM_GEMS do
     local col = K.GEM_HSL_COLORS[i]
-    local image = glitterImage(hsl(col[1], col[2], col[3] * K.PARTICLES_INTENSITY))
-
-    for x = 1, K.BOARD_WIDTH do
-      for y = 1, K.BOARD_HEIGHT do
-        local ps = burstPS((x - 0.5) * K.GEM_SIZE, (y - 0.5) * K.GEM_SIZE, image)
-        ps:stop()
-        battery[i][x][y] = { ps = ps, time = 0 } -- if time == 0 the particle system will be stopped.
-      end
-    end
+    systems[i] = burstPS(glitterImage(hsl(col[1], col[2], col[3] * K.PARTICLES_INTENSITY)))
   end
 
+  -- the cells bursting now: { color, x, y, time left, fraction of a particle owed }
+  local emitters = {}
+
+  -- cell (x, y) bursts in colour colorNumber for time seconds (more time if it already does).
   local function explode(colorNumber, x, y, time)
-    local current = battery[colorNumber][x][y]
-    current.time = current.time + time
-    if current.time > 0 then current.ps:start() end
+    for _, e in ipairs(emitters) do
+      if e.color == colorNumber and e.x == x and e.y == y then
+        e.time = e.time + time
+        return
+      end
+    end
+    if time > 0 then
+      emitters[#emitters + 1] = { color = colorNumber, x = x, y = y, time = time, owed = 0 }
+    end
   end
 
   local function render(x0, y0)
-    local current
     x0, y0 = x0 or 0, y0 or 0
-    for i = 1, K.NUM_GEMS do -- TODO build an iterator.
-      for x = 1, K.BOARD_WIDTH do
-        for y = 1, K.BOARD_HEIGHT do
-          current = battery[i][x][y]
-          LG.draw(current.ps, x0, y0)
-        end
-      end
-    end
+    for _, ps in ipairs(systems) do LG.draw(ps, x0, y0) end
   end
 
   local function update(dt)
-    local current
-
-    for i = 1, K.NUM_GEMS do
-      for x = 1, K.BOARD_WIDTH do
-        for y = 1, K.BOARD_HEIGHT do
-          current = battery[i][x][y]
-          current.ps:update(dt)
-          current.time = current.time - dt
-          if current.time <= 0 then
-            current.time = 0
-            current.ps:stop()
-          end
-        end
+    for i = #emitters, 1, -1 do
+      local e = emitters[i]
+      e.owed = e.owed + RATE * math.min(dt, e.time)
+      local n = math.floor(e.owed)
+      if n > 0 then
+        e.owed = e.owed - n
+        local ps = systems[e.color]
+        ps:setPosition((e.x - 0.5) * K.GEM_SIZE, (e.y - 0.5) * K.GEM_SIZE)
+        ps:emit(n)
+        emitted = emitted + n
       end
+      e.time = e.time - dt
+      if e.time <= 0 then table.remove(emitters, i) end
     end
+
+    for _, ps in ipairs(systems) do ps:update(dt) end
   end
 
   -- stop every burst and drop its particles (a rewind abandons them).
   local function clear()
-    for i = 1, K.NUM_GEMS do
-      for x = 1, K.BOARD_WIDTH do
-        for y = 1, K.BOARD_HEIGHT do
-          local current = battery[i][x][y]
-          current.ps:reset()
-          current.ps:stop()
-          current.time = 0
-        end
-      end
+    emitters = {}
+    for _, ps in ipairs(systems) do
+      ps:reset()
+      ps:start()
     end
+  end
+
+  -- particles alive now, over all colours.
+  local function count()
+    local n = 0
+    for _, ps in ipairs(systems) do n = n + ps:getCount() end
+    return n
   end
 
   return {
@@ -126,18 +130,26 @@ local function bursts()
     render = render,
     update = update,
     clear = clear,
+    count = count,
+    systems = #systems,
   }
 end
 
 local self = {} -- singleton.
 
+-- (re)creates the systems: their textures are sized from the gems.
 self.initialize = function()
   local b = bursts()
   self.render = b.render
   self.explode = b.explode
   self.update = b.update
   self.clear = b.clear
+  self.count = b.count
+  self.systems = b.systems
 end
+
+-- particles emitted since the game started.
+self.emitted = function() return emitted end
 
 self.initialize()
 require("game.display").onResize(self.initialize)

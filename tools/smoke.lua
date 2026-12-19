@@ -259,7 +259,15 @@ function smoke.install(game)
       if e.type == "cleared" and not done then
         done = true
         log("first clear: %d cells", #e.result.cleared)
-        later[#later + 1] = { 0.25, function() capture("12-level01-clearing") end }
+        local bursts = require('game.render.bursts')
+        local emittedBefore = bursts.emitted()
+        later[#later + 1] = { 0.25, function()
+          capture("12-level01-clearing")
+          local n = bursts.emitted() - emittedBefore
+          if n == 0 or bursts.count() == 0 then error("smoke: the first clear emitted no particles") end
+          log("particles OK: the clear emitted %d particles so far, %d alive in %d particle systems",
+            n, bursts.count(), bursts.systems)
+        end }
         later[#later + 1] = { 1.5, function() capture("13-level01-after-clear") end }
       end
     end
