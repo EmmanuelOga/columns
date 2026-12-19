@@ -1,7 +1,13 @@
 -- plays sounds, xfades music.
+--
+-- Sound effects are loaded once as 'static' sources; each play takes a voice from the effect's
+-- game.soundPool (a clone of the loaded source), so overlapping plays do not cut each other
+-- and finished voices are reused. Music is streamed.
 local K = require("game.constants")
-local LS = love.sound
+local soundPool = require("game.soundPool")
 local random = math.random
+
+local VOICES = 8 -- the most plays of one sound file heard at once
 local tweener = require('tweener.base')
 local easing = require('tweener.easing')
 
@@ -20,7 +26,7 @@ local function sounds()
       if type(val) == "function" then
         data.callback = val
       else
-        data[#data + 1] = LS.newSoundData("media/sounds/" .. val)
+        data[#data + 1] = soundPool.new(love.audio.newSource("media/sounds/" .. val, "static"), VOICES)
       end
     end
     sfxs[name] = data
@@ -92,8 +98,8 @@ local function sounds()
   end
 
   -- private auxiliar function
-  local function play(data, pitch, vol, cbk)
-    local source = love.audio.newSource(data)
+  local function play(voices, pitch, vol, cbk)
+    local source = soundPool.acquire(voices)
     source:setPitch(pitch or 1)
     source:setVolume(K.SFX_VOLUME * (vol or 1))
     if cbk then cbk(source, pitch, K.SFX_VOLUME * (vol or 1)) end
