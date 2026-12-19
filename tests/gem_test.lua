@@ -4,18 +4,21 @@ local boards = require "columns.boards"
 context("Gem", function()
 
   context("combinations", function()
+    local board
+    local g = {} -- gems by name, looked up from CHOICES
+
     before(function()
       board = boards({ w = 2, h = 1 })
-      hole = gems.hole()
-      wild = gems.wild()
-      fixed = gems.fixed()
-      obstacle = gems.obstacle()
-      gem_a = gems.normal{ color = 1 }
-      gem_b = gems.normal{ color = 1 }
-      gem_c = gems.normal{ color = 2 }
+      g.hole = gems.hole()
+      g.wild = gems.wild()
+      g.fixed = gems.fixed()
+      g.obstacle = gems.obstacle()
+      g.gem_a = gems.normal{ color = 1 }
+      g.gem_b = gems.normal{ color = 1 }
+      g.gem_c = gems.normal{ color = 2 }
     end)
 
-    CHOICES = {
+    local CHOICES = {
       { 'hole'      , 'hole'      , false  },
       { 'wild'      , 'wild'      , true   },
       { 'fixed'     , 'fixed'     , false  },
@@ -49,9 +52,8 @@ context("Gem", function()
 
     for _, combination in ipairs(CHOICES) do
       test("compares " .. combination[1] .. " with " .. combination[2], function()
-        local env = getfenv()
-        local a = env[combination[1]]
-        local b = env[combination[2]]
+        local a = g[combination[1]]
+        local b = g[combination[2]]
 
         if combination[3] then
           board.set(1, 1, a); board.set(2, 1, b)
@@ -71,13 +73,12 @@ context("Gem", function()
   end)
 
   context("wildcards", function()
+    local coords, board, wild, gem_a, gem_b
+
     before(function()
       coords = {{x=1, y=1}, {x=2, y=1}, {x=3, y=1}}
       board = boards({ w = 4, h = 1 })
-      hole = gems.hole()
       wild = gems.wild()
-      fixed = gems.fixed()
-      obstacle = gems.obstacle()
       gem_a = gems.normal{ color = 1 }
       gem_b = gems.normal{ color = 2 }
     end)

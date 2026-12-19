@@ -1,10 +1,12 @@
 context("board", function()
+  local board
+
   before(function()
     board = require("columns.boards")({ w = 5, h = 10})
   end)
 
   test("iterates over all possible coordinates", function()
-    counter = 0
+    local counter = 0
 
     for x, y in board.allCoordinates() do
       counter = counter + 1
@@ -16,7 +18,7 @@ context("board", function()
   end)
 
   test("iterates over all possible coordinates starting from a given line", function()
-    yValues = { 4 }
+    local yValues = { 4 }
 
     for x, y in board.allCoordinates(4) do
       if yValues[#yValues] ~= y then yValues[#yValues + 1] = y end
@@ -45,6 +47,8 @@ end)
 --------------------------------------------------------------------------------
 
 context("board matches", function()
+  local board
+
   before(function()
     board = require("columns.boards")({ w = 5, h = 1 })
   end)
@@ -61,7 +65,7 @@ context("board matches", function()
       board.set(2, 1, "normal", { color = 1 })
     end))
 
-    three = function()
+    local three = function()
       board.set(1, 1, "normal", { color = 1 })
       board.set(2, 1, "normal", { color = 1 })
       board.set(3, 1, "normal", { color = 1 })
@@ -69,7 +73,7 @@ context("board matches", function()
     assert_equal(3, countMatches("horz", 3, three))
     assert_equal(0, countMatches("horz", 4, three))
 
-    threeMiddle = function()
+    local threeMiddle = function()
       board.set(2, 1, "normal", { color = 1 })
       board.set(3, 1, "normal", { color = 1 })
       board.set(4, 1, "normal", { color = 1 })
@@ -77,7 +81,7 @@ context("board matches", function()
     assert_equal(3, countMatches("horz", 3, threeMiddle))
     assert_equal(0, countMatches("horz", 4, threeMiddle))
 
-    threeEnd = function()
+    local threeEnd = function()
       board.set(board.w - 0, 1, "normal", { color = 1 })
       board.set(board.w - 1, 1, "normal", { color = 1 })
       board.set(board.w - 2, 1, "normal", { color = 1 })
@@ -87,7 +91,7 @@ context("board matches", function()
   end)
 
   test("finds matches of length 4", function()
-    four = function()
+    local four = function()
       board.set(1, 1, "normal", { color = 1 })
       board.set(2, 1, "normal", { color = 1 })
       board.set(3, 1, "normal", { color = 1 })
@@ -99,7 +103,7 @@ context("board matches", function()
   end)
 
   test("finds matches of length 5", function()
-    five = function()
+    local five = function()
       board.set(1, 1, "normal", { color = 1 })
       board.set(2, 1, "normal", { color = 1 })
       board.set(3, 1, "normal", { color = 1 })

@@ -3,6 +3,7 @@ local columns = require "columns.columns"
 local boards = require "columns.boards"
 
 context("column", function()
+  local board, gem1, gem2, gem3, column
 
   before(function()
     board = boards{ w = 8, h = 20 }
@@ -15,7 +16,7 @@ context("column", function()
   end)
 
   test("can get all the column coordinates", function()
-    returns = {}
+    local returns = {}
 
     for x, y, b in column.allCoordinates() do
       returns[#returns + 1] = { x, y, b }

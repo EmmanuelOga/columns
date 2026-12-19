@@ -1,6 +1,7 @@
 local dynArray = require "utils.dynArray"
 
 context("dynArray", function()
+  local darr
   before(function()
     darr = dynArray()
   end)
@@ -19,8 +20,8 @@ context("dynArray", function()
   end)
 
   test("can assign properties in any level", function()
-    kind1 = {}
-    kind2 = {}
+    local kind1 = {}
+    local kind2 = {}
 
     for x = 1, 3 do
       for y = 1, 3 do

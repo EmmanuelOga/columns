@@ -1,6 +1,8 @@
 local mapParser = require("game.levelHelpers").mapParser
 
 context("dynArray", function()
+  local board, boardMap
+
   before(function()
     board  = require('columns.boards')({ w=9, h=10 })
 
