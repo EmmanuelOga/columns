@@ -146,6 +146,22 @@ context("game.frame", function()
     assert_true(with > 100 and without > 0)
   end)
 
+  test("the shake: x and y within its level; the level in 0 .. 1, rising at a clear, easing out", function()
+    local s = session.new(levels.load(1), { seed = 20261218, w = 9, h = 21 })
+    local shaken, prev = 0, 0
+    for t = 1, 2400 do
+      session.advance(s, 1, nil, HOOKS)
+      local sh = session.frame(s).shake
+      assert_true(sh.level >= 0 and sh.level <= 1)
+      assert_true(math.abs(sh.x) <= sh.level + 1e-12 and math.abs(sh.y) <= sh.level + 1e-12)
+      -- (it only jumps up, when a clear ends; going down it eases a little each tick)
+      if sh.level < prev then assert_true(prev - sh.level < 0.2, "the level dropped at once at tick " .. t) end
+      if sh.level > 0 then shaken = shaken + 1 end
+      prev = sh.level
+    end
+    assert_true(shaken > 10)
+  end)
+
   test("sounds: each event's cues once, whatever the frame size", function()
     local s = played(1500)
     local head = timeline.head(s.timeline)
