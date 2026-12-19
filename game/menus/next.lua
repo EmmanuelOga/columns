@@ -9,11 +9,12 @@ local rscores = require('game.render.scores')
 
 local function mainMenu(game)
   local self = menus(K.MENUS_X0, K.MENUS_Y0, 1.1)
-  local theEnd = not levelLoader(game.level.number + 1)
+  local nextLevel = levelLoader.after(game.level.number)
+  local theEnd = not nextLevel
 
   self.onEnter = function()
     chunky.setMode('interference')
-    LF.write("mlr.dat", tostring(game.level.number + 1))
+    LF.write("mlr.dat", tostring(nextLevel or game.level.number + 1))
   end
 
   if theEnd then
@@ -22,7 +23,7 @@ local function mainMenu(game)
     end)
   else
     self.add("Play Next Level!", function()
-      return require("game.single")(game.level.number + 1, game.scores)
+      return require("game.single")(nextLevel, game.scores)
     end)
   end
 

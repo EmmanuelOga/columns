@@ -20,10 +20,10 @@ local function levelMenu()
     maxLevelReached = 1
   end
 
-  for i = 1, 50 do
+  -- the levels reached so far, from the files in levels/.
+  for _, i in ipairs(levelLoader.list()) do
     if i > maxLevelReached then break end
     local level = levelLoader(i)
-    if not level then break end
     self.add(i..". "..level.name, function() return require("game.single")(i) end)
   end
 

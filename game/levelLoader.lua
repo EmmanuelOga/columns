@@ -4,6 +4,9 @@
 --   levelLoader.path(number)   -> the file name of a level
 --   levelLoader.compile(chunk) -> runs a compiled level chunk in the level environment
 --   levelLoader.env()          -> a fresh level environment
+--   levelLoader.list()         -> the numbers of the level files in levels/, sorted
+--   levelLoader.numbers(names) -> the same from a list of file names (pure)
+--   levelLoader.after(n, list) -> the number of the level after n, or nil after the last
 --
 -- Level files are plain Lua returning a table in the core.sim level format (see the header of
 -- core/sim.lua) plus the presentation fields name, message, music, background and number.
@@ -20,7 +23,9 @@
 --                                does nothing when there is none); kind "any" calls
 --                                fn(ctx.random(3)). The old game's probability helper.
 --   pick(ctx, list)              a random element of list
--- Only levelLoader(number) needs love (love.filesystem); the rest is pure.
+-- Only levelLoader(number) and list() need love (love.filesystem); the rest is pure. A level is
+-- a file levels/NNN.lua (three digits or more, as path() names it): adding levels/016.lua is
+-- enough to add a level.
 
 local cell = require("core.cell")
 
@@ -71,6 +76,32 @@ end
 function loader.path(number)
   if number == "endless" then return "levels/endless.lua" end
   return string.format("levels/%03d.lua", number)
+end
+
+-- the level numbers in a list of file names of the levels directory, sorted: the names path()
+-- gives a number (so "7.lua", "endless.lua" or "notes.txt" are not levels).
+function loader.numbers(names)
+  local out = {}
+  for _, name in ipairs(names) do
+    local digits = name:match("^(%d+)%.lua$")
+    local n = digits and tonumber(digits)
+    if n and n > 0 and loader.path(n) == "levels/" .. name then out[#out + 1] = n end
+  end
+  table.sort(out)
+  return out
+end
+
+function loader.list()
+  return loader.numbers(love.filesystem.getDirectoryItems("levels"))
+end
+
+-- the number of the level that follows level number in list (loader.list() by default), or
+-- nil when it is the last one (or the endless mode).
+function loader.after(number, list)
+  if type(number) ~= "number" then return nil end
+  for _, n in ipairs(list or loader.list()) do
+    if n > number then return n end
+  end
 end
 
 function loader.compile(chunk)
