@@ -148,7 +148,7 @@ function term.open(o)
       -- (Lua reads the keys itself: reads must not block)
       if interactive then sh("stty -icanon -echo -isig -ixon min 0 time 0") end
       clockKind = "sleep"
-      helper = io.popen("exec sh -c " .. quote("trap 'exit 0' PIPE; while :; do sleep " .. string.format("%.3f", period) .. " || exit; echo || exit; done"))
+      helper = io.popen("exec sh -c " .. quote("trap 'exit 0' PIPE; while :; do sleep " .. string.format("%.3f", period) .. " || exit; echo || exit; done") .. " 2>/dev/null")
     end
   else
     clockKind = "simulated"
@@ -170,7 +170,8 @@ function term.open(o)
     local now, bytes
     if clockKind == "perl" then
       local ts, hex = string.match(line, "^(%S+)%s*(%x*)$")
-      now = tonumber(ts)
+      started = started or tonumber(ts)
+      now = tonumber(ts) - started
       bytes = unhex(hex or "")
     else
       beats = beats + 1
@@ -179,8 +180,6 @@ function term.open(o)
       now = last + period * scale
       bytes = interactive and (io.stdin:read(256) or "") or ""
     end
-    started = started or now
-    now = now - started
     last = now
     if not interactive then
       if scriptDone(now) then return nil, now end

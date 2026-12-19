@@ -30,12 +30,48 @@ Development
 Dev tools (Lua 5.1, luacheck, telescope) are pinned with mise in mise.toml:
 
     mise run lint    # luacheck . (configuration in .luacheckrc)
-    mise run test    # the telescope tests, the property tests and a short fuzz run
+    mise run test    # unit and property tests, a short fuzz run and every level played
+                     # end to end headless, in parallel (about 15 s)
+    mise run test-full   # the same at a larger scale, with 2 x 3 minutes of fuzzing
     mise run fuzz    # fuzz the game headless for 20 s, see below
     mise run replay -- <recording>   # replay a recorded game headless, see below
     mise run golden  # fingerprints of 320 fixed games (about a minute), see below
     mise run run     # start the game
+    mise run tui     # play in the terminal, see below
     mise run smoke   # smoke test, see below
+
+Front ends. The game in a level is game/app.lua: the loop every front end drives,
+and the contract between them (its header): a front end gives it time (a dt per
+update), the presses and releases of the game's actions (left, right, rotateUp,
+rotateDown, softDrop, hardDrop, rewind, mark, pause) and a table of callbacks:
+present(frame, level info), sound(name, pitch, volume), rewindSound(speed),
+save(recording) and reach(level). Everything in that path is plain Lua with no
+love (core/, game/app, session, frame, input, recording, recordings, progress,
+levelLoader, files, scoreKeeper, view, frontends/): tests/lovefree_test.lua fails
+if one of them names the love global or loads a LÖVE-only module. Files go through
+game/files.lua (plain io; main.lua installs love.filesystem for the LÖVE game), so
+there is one level loader. The front ends:
+
+* LÖVE: game/single.lua, an adapter from LÖVE's callbacks to game.app; menus,
+  intros, settings and the renderers (game/render/) stay LÖVE code.
+* headless: frontends/headless.lua, simulated time, input from a script or a
+  policy, frames kept and checked, sounds collected in a list. The fuzzer, the
+  replayer and tests/e2e/levels_test.lua (every level played to its end with
+  rewinds, checking every step, every frame presented, every sound and every key
+  press) drive the game through it.
+* terminal: mise run tui [-- --level N --seed S --ascii --replay FILE]. Arrows move
+  and rotate (z / x rotate too), space drops, backspace or r rewinds while held, m
+  marks, p pauses, q quits; recordings go to ~/.local/share/columns-tui/recordings
+  (or --data DIR) in the game's format, so mise run replay reads them. --replay
+  FILE is a replay viewer (space pause, left / right one tick, up / down speed in
+  both directions, n / N marks, [ ] branches, home / end); the fuzzer writes a
+  .rec next to a failure on a real level for it. It needs only stty and perl
+  (perl times the frames and reads the keys; without it a coarser shell clock is
+  used); see frontends/tui/term.lua for how and what that costs. If a crash ever
+  leaves your terminal without echo, type  stty sane  and press Enter. When stdin
+  is not a terminal it needs --script FILE (keys with times, played as fast as
+  possible; --realtime at the clock's speed), and lua tools/ansi2text.lua FILE
+  turns what it wrote into plain text.
 
 Catching rare bugs. The simulation (core/) is deterministic and plain Lua, so the
 game can be played and checked headless:
@@ -63,8 +99,8 @@ game can be played and checked headless:
   in tests/core/timeline_test.lua; lua tools/timeline_bench.lua measures scrubbing,
   random access and memory per minute of play.
 * mise run fuzz -- [--seconds N] [--seed N] [--level L|synth] [--verbose] plays
-  real levels, variants of them and synthetic levels through game.session (what
-  the game screen drives) with play-like inputs, the rewind key held for random
+  real levels, variants of them and synthetic levels through game.app (what
+  every front end drives) with play-like inputs, the rewind key held for random
   lengths, frames of other lengths, slow and fast motion and trips back to any
   tick, compares the timeline's past states with what was played, checks every
   frame (FRAMEDEBUG=1 shows where two frames that should be equal differ),
