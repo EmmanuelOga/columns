@@ -123,8 +123,11 @@ local function reproduction(game, failure, inputs, shrunkFrom, runs)
   return table.concat(lines, "\n") .. "\n"
 end
 
-local function onFailure(game, result)
+local started
+
+local function onFailure(game, result, ticksBefore)
   local f = result.failure
+  say("found after %.1f s, in game %d, after %d ticks of fuzzing", os.clock() - started, game.index, ticksBefore + f.tick)
   say("FAILURE in game %d (level %s, seed %d, style %s) at input tick %d: [%s] %s", game.index, game.label, game.seed,
     game.style, f.tick, f.kind, f.message)
   local inputs = {}
@@ -162,7 +165,7 @@ for _, n in ipairs(levels.NUMBERS) do labels[#labels + 1] = "v" .. tostring(n) e
 labels[#labels + 1] = "synth"
 local total = {}
 
-local started = os.clock()
+started = os.clock()
 local games, ticks = 0, 0
 local i = 0
 while true do
@@ -173,6 +176,7 @@ while true do
   stats[game.label] = stats[game.label] or {}
   local t0 = stats[game.label].ticks or 0
   local result = play(game, stats[game.label])
+  local ticksBefore = ticks
   games = games + 1
   ticks = ticks + result.ticks
   if args.verbose then
@@ -181,7 +185,7 @@ while true do
       game.style, (stats[game.label].ticks or 0) - t0, st and st.phase or "?", st and st.pieces or 0, st and st.score.score or 0)
   end
   if result.failure then
-    onFailure(game, result)
+    onFailure(game, result, ticksBefore)
     os.exit(1)
   end
 end

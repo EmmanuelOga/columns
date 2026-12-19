@@ -26,7 +26,7 @@ invariants.NAMES = {
   "plain-data", "cells", "board-shape", "piece-inside", "phase-piece", "final-phase", "tick",
   "transition", "events-order", "board-accounting", "pinned", "walls", "gravity", "clear",
   "settled-while-falling", "piece-continuity", "piece-moves", "spawn", "piece-end", "pieces",
-  "score", "score-monotonic", "countdown", "seed", "objectives", "phase-timing",
+  "score", "score-monotonic", "countdown", "seed", "objectives", "phase-timing", "rules",
 }
 
 local fmt = string.format
@@ -209,6 +209,77 @@ local function sameResult(got, want)
   return nil
 end
 
+-- The events a tick in phase "falling" must start with, from the header of core.sim (steps 1 to 7
+-- and Lock), worked out on a copy of the board: { type, dir | dx, dy, cause | hard | reason }.
+local function fallingRules(before, input, config, level)
+  local b = board.copy(before.board)
+  local w = b.w
+  local p = { x = before.piece.x, y = before.piece.y, cells = copy(before.piece.cells) }
+  local out = {}
+  local function lockOrOver(hard)
+    if fits(b, p.x, p.y) then out[#out + 1] = { type = "locked", hard = hard }
+    else out[#out + 1] = { type = "over", reason = "lock" } end
+    return out
+  end
+  if input.rotateUp then out[#out + 1] = { type = "rotated", dir = "up" } end
+  if input.rotateDown then out[#out + 1] = { type = "rotated", dir = "down" } end
+  for _, dx in ipairs{ input.left and -1 or 0, input.right and 1 or 0 } do
+    local x = p.x + dx
+    if dx ~= 0 and x >= 1 and x <= w and (p.y == 1 or fits(b, x, p.y)) then
+      p.x = x
+      out[#out + 1] = { type = "moved", dx = dx, dy = 0, cause = "input" }
+    end
+  end
+  if input.hardDrop then
+    local y0 = p.y
+    while fits(b, p.x, p.y + 1) do p.y = p.y + 1 end
+    if p.y > y0 then out[#out + 1] = { type = "moved", dx = 0, dy = p.y - y0, cause = "hard" } end
+    return lockOrOver(true)
+  end
+  local fallCount, restCount = before.fallCount, before.restCount
+  if input.softDrop then
+    if fits(b, p.x, p.y + 1) then
+      p.y = p.y + 1
+      fallCount = 0
+      out[#out + 1] = { type = "moved", dx = 0, dy = 1, cause = "soft" }
+    else
+      restCount = restCount + config.softLockTicks
+    end
+  end
+  if level.timer and before.countdown - level.countDownSpeed <= 0 then
+    for x = 1, w do
+      if b[x] ~= cell.HOLE then
+        out[#out + 1] = { type = "over", reason = "floor" }
+        return out
+      end
+    end
+    for i = 1, w * (b.h - 1) do b[i] = b[i + w] end
+    for x = 1, w do b[(b.h - 1) * w + x] = cell.wall() end
+    out[#out + 1] = { type = "floorRose" }
+    if p.y > 1 then
+      p.y = p.y - 1
+      out[#out + 1] = { type = "moved", dx = 0, dy = -1, cause = "floor" }
+    end
+  end
+  fallCount = fallCount + 1
+  if fallCount >= config.fallTicks and fits(b, p.x, p.y + 1) then
+    p.y = p.y + 1
+    out[#out + 1] = { type = "moved", dx = 0, dy = 1, cause = "fall" }
+  end
+  if fits(b, p.x, p.y + 1) then restCount = 0 else restCount = restCount + 1 end
+  if restCount > config.lockTicks then return lockOrOver(false) end
+  return out
+end
+
+local function describeRule(e)
+  if not e then return "nothing" end
+  local parts = { e.type }
+  for _, k in ipairs{ "dir", "dx", "dy", "cause", "hard", "reason" } do
+    if e[k] ~= nil then parts[#parts + 1] = k .. "=" .. tostring(e[k]) end
+  end
+  return table.concat(parts, " ")
+end
+
 local function objectives(level, b, sc, pieces)
   if not level.checkObjectives then return false end
   return level.checkObjectives{ levelMatches = sc.levelMatches, matches = sc.matches, score = sc.score,
@@ -233,6 +304,27 @@ function invariants.check(before, input, events, after)
     return fmt("transition: %s -> %s is not a transition of core.sim", before.phase, after.phase)
   end
   if after.board.w ~= w or after.board.h ~= h then return "board-shape: the board changed size" end
+
+  -- a falling tick follows the rules of the header of core.sim, event by event
+  if before.phase == "falling" then
+    local want = fallingRules(before, input, config, level)
+    for i, r in ipairs(want) do
+      local got = events[i]
+      local same = got and got.type == r.type
+      if same then
+        for k, v in pairs(r) do if got[k] ~= v then same = false end end
+      end
+      if not same then
+        return fmt("rules: event %d of the falling tick is %s, the header of core.sim gives %s", i,
+          got and describeRule({ type = got.type, dir = got.dir, dx = got.dx, dy = got.dy, cause = got.cause,
+                                 hard = got.hard, reason = got.reason }) or "nothing", describeRule(r))
+      end
+    end
+    local extra = events[#want + 1]
+    if extra and (extra.type == "moved" or extra.type == "rotated" or extra.type == "locked" or extra.type == "over" or extra.type == "floorRose") then
+      return "rules: the falling tick has an extra '" .. extra.type .. "' event the header of core.sim does not give"
+    end
+  end
 
   -- walk the events in order, replaying what each one says on a copy of the board
   local B = board.copy(b0)
