@@ -63,6 +63,13 @@ end
 function display.setFullscreen(on)
   if on ~= love.window.getFullscreen() then
     love.window.setFullscreen(on, "desktop")
+    if not on then
+      -- back to the window size it had, which may not fit this desktop (a screen.dat
+      -- from the old resolution picker, or another monitor).
+      local w, h = love.window.getMode()
+      local cw, ch = screenLoader.clamp(w, h, love.window.getDesktopDimensions())
+      if cw ~= w or ch ~= h then love.window.updateMode(cw, ch) end
+    end
     display.refresh()
     display.save()
   end
