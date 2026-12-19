@@ -76,7 +76,9 @@ there is one level loader. The front ends:
 Skins. A game in the LÖVE front end is drawn by a skin: game/skins/<name>/init.lua,
 found by its directory, chosen in Options > Visuals > Skin (applied at once, also
 in the middle of a game, and saved). Classic (game/skins/classic/) is the original
-look and the fallback; Classic+ (game/skins/classicplus/) refines it. The interface
+look and the fallback; Classic+ (game/skins/classicplus/) refines it; Chill
+(game/skins/chill/) is a calm one: soft pebble gems in a glass tray under a dusk sky,
+with its own layout (game/skins/chill/layout.lua). The interface
 and its rules are in the header of game/skins/init.lua: a skin gets game.frame's
 data, the level's info, a layout (game/skins/layout.lua, plain Lua), the player's
 settings and a few services (fonts, files in its directory, a deterministic hash
