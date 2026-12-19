@@ -29,7 +29,7 @@ local rthunder = require('game.render.thunder')
 
 local K, state, sounds, chunky
 
-COLUMNS_VERSION = "1.0.0"
+COLUMNS_VERSION = "2.0.0"
 
 function love.load()
   K = require("game.constants") -- defines constants and initializes some stuff
