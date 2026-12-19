@@ -7,7 +7,9 @@
 --
 --   local keeper = scoreKeeper()
 --   keeper.attach(state)        a level starts with this sim state; the totals of the state
---                               attached before (the previous level) are carried over
+--                               attached before are carried over when it played another
+--                               level (a state of the same level, e.g. one restored from a
+--                               snapshot, just replaces it)
 --   keeper.keyPress()
 --   keeper.totals()             -> see below
 --   keeper.totalScore()
@@ -161,7 +163,7 @@ local function new()
   end
 
   function self.attach(newState)
-    if state and state ~= newState then fold(state) end
+    if state and state.level ~= newState.level then fold(state) end
     state = newState
   end
 

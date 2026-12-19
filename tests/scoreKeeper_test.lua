@@ -156,7 +156,7 @@ context("game.scoreKeeper", function()
       local score, matches, ticks = first.score.score, first.score.matches, first.tick
       assert_greater_than(score, 0)
 
-      local second = sim.new(lvl, { seed = 2, w = 5, h = 8, config = CONFIG })
+      local second = sim.new(level({ n(1), n(1), n(1) }), { seed = 2, w = 5, h = 8, config = CONFIG }) -- the next level
       keeper.attach(second)
       for _ = 1, 5 do sim.step(second) end
       local t = keeper.totals()
@@ -166,6 +166,19 @@ context("game.scoreKeeper", function()
       assert_equal(t.totalTicks, ticks + 5)
       assert_equal(t.levelTicks, 5)
       assert_equal(t.keys, 1)
+    end)
+
+    test("a state of the same level replaces the attached one without carrying it over", function()
+      local lvl = level({ n(1), n(1), n(1) })
+      local state = sim.new(lvl, { seed = 1, w = 5, h = 8, config = CONFIG })
+      local keeper = scoreKeeper()
+      keeper.attach(state)
+      local snapshot = sim.snapshot(state)
+      playToClear(state)
+      assert_greater_than(keeper.totalScore(), 0)
+      keeper.attach(sim.restore(snapshot))
+      assert_equal(keeper.totalScore(), 0)
+      assert_equal(keeper.totals().totalTicks, 0)
     end)
 
     test("rolls the shown score up to the total", function()
