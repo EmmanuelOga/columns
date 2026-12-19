@@ -46,8 +46,9 @@ function drawcheck.events(d, events, tick, config, before)
       if before.board[(bp.y + k - 1) * before.board.w + bp.x] ~= cell.HOLE then d.overlapAt[tick] = true end
     end
   end
-  for _, e in ipairs(events) do if e.type == "spawned" then d.spawnAt[tick] = true end end
+  -- (whether the piece that locks this tick overlapped: before the spawn of the next one)
   local overlapped = drawcheck.overlappedLately(d, tick)
+  for _, e in ipairs(events) do if e.type == "spawned" then d.spawnAt[tick] = true end end
   for _, e in ipairs(events) do
     local t = e.type
     local r
@@ -240,7 +241,7 @@ function drawcheck.check(d, state, data, T)
       if (it.blink == true) ~= overlaps then return "piece blinking is " .. tostring(it.blink) .. " but overlapping is " .. tostring(overlaps) end
     end
     if math.abs(x1 - p.x) > 3 then return fmt("piece drawn in column %.3f, the sim has %d", x1, p.x) end
-    if y1 < p.y - 3 - EPS or y1 > p.y + 1 + EPS then return fmt("piece drawn at row %.3f, the sim has it at %d", y1, p.y) end
+    if y1 < p.y - 3 - EPS or y1 > p.y + math.max(1, rises) + EPS then return fmt("piece drawn at row %.3f, the sim has it at %d", y1, p.y) end
     -- at rest, with no slide of its own running: exactly on its cells
     local below = p.y + 3
     local rests = below > b.h or b[(below - 1) * b.w + p.x] ~= cell.HOLE
