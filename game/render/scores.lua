@@ -1,18 +1,7 @@
--- draws what game.scoreKeeper computes: the score in the corner and the stats table of the
--- pause, next level and game over screens.
+-- draws what game.scoreKeeper computes: the stats table of the pause, next level and game over
+-- screens (the score in the game's corner is the skin's: game/skins/).
 local LG = love.graphics
 local K = require("game.constants")
-
-local function renderScore(score, x, y)
-  if score > 0 then
-    local font, text = K.LCD_FONT, tostring(score)
-    local w = font:getWidth(text)
-    LG.setFont(font)
-    LG.setBlendMode("alpha")
-    LG.setColor(1, 1, 1)
-    LG.print(text, x - w, y)
-  end
-end
 
 -- rows: scoreKeeper's stats rows.
 local function renderStats(rows, x, y)
@@ -33,6 +22,5 @@ local function renderStats(rows, x, y)
 end
 
 return {
-  score = renderScore,
   stats = renderStats,
 }

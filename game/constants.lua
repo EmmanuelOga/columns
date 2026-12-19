@@ -1,4 +1,3 @@
-local mathx = require 'utils.mathx'
 local view = require 'game.view'
 local layout = require 'game.skins.layout'
 local palette = require 'game.skins.kit.palette'
@@ -12,7 +11,7 @@ local loader = require 'utils.loader'
 local STORABLES = {
   "KEYS_SINGLE", "SFX_VOLUME", "BGM_VOLUME", "MASTER_VOLUME",
   "PARTICLES_ENABLED", "SHAKE_ENABLED", "THUNDER_ENABLED", "SHOW_NEXT", "SHOW_STATS", "SHOW_INFO",
-  "SHOW_FPS", "BACKGROUND_CELL_SIZE"
+  "SHOW_FPS", "BACKGROUND_CELL_SIZE", "SKIN"
 }
 
 K.store = function()
@@ -64,6 +63,8 @@ K.defaults = function()
   K.SHOW_INFO = true
   K.SHOW_STATS = false
   K.SHOW_NEXT = true
+
+  K.SKIN = "classic" -- the look of the game screen: a directory of game/skins/
 
   K.MASTER_VOLUME = 1
   K.SFX_VOLUME = 0.4
@@ -118,9 +119,6 @@ K.update = function()
   K.BOARD_SCREEN_WIDTH = L.board.w
   K.BOARD_SCREEN_HEIGHT = L.board.h
 
-  K.NORMAL_GEM_SCALE = 1     -- shrink a little the gems so there is space between them.
-  K.GLITTER_LIGHT_STRENGTH = 128 / 255 -- alpha of the "glitter" of gems.
-
   K.NUM_MESSAGES = 7
 
   ----------------------------------------------------------------------------
@@ -133,9 +131,6 @@ K.update = function()
 
   K.TIMER = { SEGMENTS = view.TIMER.SEGMENTS, MAX_TIME = view.TIMER.MAX_TIME }
   K.TIMER.TOTAL_SEGEMENTS = K.TIMER.SEGMENTS[1] + K.TIMER.SEGMENTS[2] + K.TIMER.SEGMENTS[3]
-
-  K.PARTICLES_BASE_SIZE = 2 ^ math.ceil(mathx.log2(K.GEM_SIZE * 3))
-  K.PARTICLES_INTENSITY = 0.75
 
   -- fonts
   K.TITLE_FONT   = LG.newFont('media/fonts/virgo.ttf', math.min(w, h) / 4)

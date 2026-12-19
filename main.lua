@@ -26,7 +26,6 @@ require("game.files").use(require("game.loveFiles"))
 local LG = love.graphics
 local transition = require("utils.transition")
 local konami = require('game.konami')
-local gemTweens = require("game.render.gems.tweens")
 local delay = require('game.delay')
 local rthunder = require('game.render.thunder')
 
@@ -97,13 +96,15 @@ function love.update(dt)
   display.refresh() -- a size change love.resize did not report (e.g. right after setMode)
   sounds.update(dt)
   chunky.update(dt)
-  gemTweens.update(dt)
   if state.update then state = transition(state, state.update(dt)) end
 end
 
 function love.draw()
-  -- background is drawn in all states. If it is disabled draw a solid color.
-  if K.BACKGROUND_CELL_SIZE ~= 0 then chunky.render() else
+  -- background is drawn in all states (but the game screen, whose skin draws its own). If it is
+  -- disabled draw a solid color.
+  if state.drawsBackground then
+    -- (game.skins.host)
+  elseif K.BACKGROUND_CELL_SIZE ~= 0 then chunky.render() else
     LG.setBlendMode("alpha")
     LG.setColor(love.math.colorFromBytes(0, 32, 0))
     LG.rectangle('fill', 0, 0, SCREEN_WIDTH, SCREEN_HEIGHT)

@@ -1,10 +1,10 @@
-local K = require('game.constants')
 local LG = love.graphics
+local E = require("game.skins.classic.env")
 
 local function number(i, j, num)
-  local font = K.SMALL_FONT
+  local font = E.fonts.small
   local w, h = font:getWidth(" "), font:getHeight(" ")
-  local x, y = i + K.GEM_SIZE / 2 - w / 2 - 1, j + K.GEM_SIZE / 2 - h / 2
+  local x, y = i + E.cell / 2 - w / 2 - 1, j + E.cell / 2 - h / 2
 
   LG.setFont(font)
   LG.setBlendMode("subtract")

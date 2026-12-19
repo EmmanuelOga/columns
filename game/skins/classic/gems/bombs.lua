@@ -1,7 +1,7 @@
 -- the big arrows drawn along the lines a bomb fires on while its gem is being cleared.
-local K  = require("game.constants")
+local E = require("game.skins.classic.env")
 local cell = require("core.cell")
-local arrows = require("game.render.gems.arrows")
+local arrows = require("game.skins.classic.gems.arrows")
 
 local STEPS = {
   u = { 0, -1 }, d = { 0, 1 }, l = { -1, 0 }, r = { 1, 0 },
@@ -29,8 +29,8 @@ local function renderBombs(vanishing, w, h, x0, y0)
 
   for key, dirs in pairs(marks) do
     local bx, by = (key - 1) % w + 1, math.floor((key - 1) / w) + 1
-    if by > K.HIDDEN_LINES then
-      arrows.render(x0 + (bx - 1) * K.GEM_SIZE, y0 + (by - 1 - K.HIDDEN_LINES) * K.GEM_SIZE, dirs, true, colors[key])
+    if by > E.hidden then
+      arrows.render(x0 + (bx - 1) * E.cell, y0 + (by - 1 - E.hidden) * E.cell, dirs, true, colors[key])
     end
   end
 end

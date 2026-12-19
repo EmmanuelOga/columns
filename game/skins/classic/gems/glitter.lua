@@ -1,5 +1,5 @@
-local K = require("game.constants")
 local LG = love.graphics
+local E = require("game.skins.classic.env")
 
 
 local polysGlitter = {
@@ -41,7 +41,7 @@ local polysGlitter = {
 local function glitter(r, g, b, alpha)
   for i, current in ipairs(polysGlitter) do
     local intensity, alpha, poly = current[1], current[2], current[3] -- (alpha shadows the unused argument, as before)
-    LG.setColor(r, g, b, intensity * alpha * K.GLITTER_LIGHT_STRENGTH)
+    LG.setColor(r, g, b, intensity * alpha * E.GLITTER_LIGHT_STRENGTH)
     LG.polygon("fill", poly)
   end
 end

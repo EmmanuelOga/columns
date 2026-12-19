@@ -1,7 +1,7 @@
-local K = require("game.constants")
 local LG = love.graphics
+local E = require("game.skins.classic.env")
 
-local renderWindow = require('game.render.window')
+local renderWindow = require('game.skins.classic.hud.window')
 
 local hsl = require('utils.hsl')
 local easing = require('tweener.easing')
@@ -17,14 +17,14 @@ local isCritical = view.timerCritical
 -- this is not really a timer, but a countdown displayer.
 -- the difference is that it can take more or less than 100 seconds to reach from 0 to 100.
 local function renderTimer(time, coords)
-  local segments = K.TIMER.SEGMENTS
-  local totalSegments = K.TIMER.TOTAL_SEGEMENTS
+  local segments = view.TIMER.SEGMENTS
+  local totalSegments = segments[1] + segments[2] + segments[3]
   local hue, sat, lig
 
   time = displayed(time)
 
   renderWindow.render("Timer", coords, function(w, h)
-    LG.setFont(K.LCD_FONT)
+    LG.setFont(E.fonts.lcd)
     LG.setLineWidth(2); LG.setLineStyle("smooth")
 
     local a = h / 2
@@ -63,7 +63,7 @@ local function renderTimer(time, coords)
 
     LG.setColor(1, 1, 1)
     local t = string.format("%.2f", time); while #t < 5 do t = "0" ..t end
-    LG.print(t, K.LCD_FONT:getWidth(' ') / 2, 0)
+    LG.print(t, E.fonts.lcd:getWidth(' ') / 2, 0)
   end, isCritical(time))
 end
 

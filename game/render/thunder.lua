@@ -6,8 +6,8 @@ local easing = require('tweener.easing')
 
 local sounds = require('game.sounds')
 
--- the fade to white. In the game its alpha is game.frame's (render(alpha)); the intros and
--- the 'n' key use the tween here (trigger, update, render()).
+-- the fade to white of the intros and the 'n' key: the tween here (trigger, update, render()).
+-- (In a level the skin draws game.frame's thunder.) render(alpha) draws a given alpha.
 local thunder = tweener("forward") do
   thunder.add({bright = 0})
   thunder.add({bright = 1}, 0.05, easing.outElastic)

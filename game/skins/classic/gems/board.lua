@@ -1,64 +1,68 @@
 -- Draws the gems of a game.frame (data.gems: the board, cells falling or sliding, cleared
--- cells going away, the piece) and the piece's outline. Positions come from the frame; only
--- the ambient sparkle of the gems (game.render.gems.tweens) has a clock of its own.
-local K = require("game.constants")
+-- cells going away, the piece) and the piece's outline. Positions come from the frame, the
+-- gems' sparkle from the playhead (game.skins.classic.anim).
 local LG = love.graphics
+local E = require("game.skins.classic.env")
+local anim = require("game.skins.classic.anim")
 local mathx = require("utils.mathx")
-local GT = require("game.render.globalTweens")
 local dashedRectangle = require("utils.love").dashedRectangle
 
 local cell  = require("core.cell")
 
-local bgem      = require('game.render.gems.bgem')
-local fixed     = require("game.render.gems.fixed")
-local gemPoly   = require("game.render.gems.poly")
-local gemScale  = require("game.render.gems.scale")
-local gemTweens = require("game.render.gems.tweens")
-local obstacle  = require("game.render.gems.obstacle")
-local rbombs    = require("game.render.gems.bombs")
+local bgem      = require('game.skins.classic.gems.bgem')
+local fixed     = require("game.skins.classic.gems.fixed")
+local gemPoly   = require("game.skins.classic.gems.poly")
+local gemScale  = require("game.skins.classic.gems.scale")
+local obstacle  = require("game.skins.classic.gems.obstacle")
+local rbombs    = require("game.skins.classic.gems.bombs")
 
 local sheet, batch, quads
 
 -- creates the gems sprite sheet, the sprite batch object and the quads.
 local function createSheet()
   local x, y
-  local sheetSize = 2 ^ math.ceil(mathx.log2(math.max(K.GEM_SIZE * 10, K.GEM_SIZE * (K.NUM_GEMS + 1))))
+  local G = E.cell
+  local sheetSize = 2 ^ math.ceil(mathx.log2(math.max(G * 10, G * (E.ncolors + 1))))
   print("Rendering spritesheet of size: " .. sheetSize)
 
+  if sheet then sheet:release() end
   sheet, quads = LG.newCanvas(sheetSize, sheetSize), {}
 
   sheet:renderTo(function()
     LG.push("all")
-    for i, color in ipairs(K.GEM_HSL_COLORS) do
+    for i, color in ipairs(E.colors) do
       local quadsColor = {}
       for b = 1, 10 do
         LG.push()
-        x, y = (b - 1) * K.GEM_SIZE, (i - 1) * K.GEM_SIZE
+        x, y = (b - 1) * G, (i - 1) * G
         gemScale(1, x, y)
         gemPoly(color, 1 + 0.5 * (b / 10))
         LG.pop()
-        quadsColor[#quadsColor+1] = LG.newQuad(x, y, K.GEM_SIZE, K.GEM_SIZE, sheetSize, sheetSize)
+        quadsColor[#quadsColor+1] = LG.newQuad(x, y, G, G, sheetSize, sheetSize)
       end
       quads[#quads + 1] = quadsColor
     end
 
-    x, y = 0, K.NUM_GEMS * K.GEM_SIZE
+    x, y = 0, E.ncolors * G
     obstacle.render(x, y)
-    quads.obstacle = LG.newQuad(x, y, K.GEM_SIZE, K.GEM_SIZE, sheetSize, sheetSize)
+    quads.obstacle = LG.newQuad(x, y, G, G, sheetSize, sheetSize)
 
-    x, y = K.GEM_SIZE, K.NUM_GEMS * K.GEM_SIZE
+    x, y = G, E.ncolors * G
     fixed.render(x, y)
-    quads.fixed = LG.newQuad(x, y, K.GEM_SIZE, K.GEM_SIZE, sheetSize, sheetSize)
+    quads.fixed = LG.newQuad(x, y, G, G, sheetSize, sheetSize)
     LG.pop()
   end)
 
   -- a canvas is a texture, the batch can use it directly. Room for the board, the piece and
   -- the cells vanishing on top of the board.
-  batch = LG.newSpriteBatch(sheet, K.BOARD_WIDTH * K.BOARD_HEIGHT * 2 + 3)
+  batch = LG.newSpriteBatch(sheet, E.cols * E.rows * 2 + 3)
 end
 
-createSheet()
-require("game.display").onResize(createSheet)
+local function release()
+  if batch then batch:release() end
+  if sheet then sheet:release() end
+  sheet, batch, quads = nil, nil, nil
+end
 
 -- adds the sprite of cell c at board position (bx, by) (by may be fractional), scaled
 -- around its centre.
@@ -66,25 +70,25 @@ local function addGem(c, x0, y0, bx, by, scale)
   local quad
   local kind = cell.kind(c)
   local color = cell.color(c)
-  local l = gemTweens.gems[color > 0 and color or K.NUM_GEMS].lightIndex()
+  local l = anim.lightIndex(color, E.sec)
 
   if     kind == "normal"   then quad = quads[color][l]
-  elseif kind == "wild"     then quad = quads[gemTweens.wild.get().gem.color][l]
+  elseif kind == "wild"     then quad = quads[anim.wildColor(E.sec)][l]
   elseif kind == "obstacle" then quad = quads.obstacle
   elseif kind == "wall"     then quad = quads.fixed
   end
 
   if quad then
-    local x, y = x0 + (bx - 1) * K.GEM_SIZE, y0 + (by - 1) * K.GEM_SIZE -- screen position
+    local x, y = x0 + (bx - 1) * E.cell, y0 + (by - 1) * E.cell -- screen position
     scale = scale or 1
-    local half = K.GEM_SIZE / 2
+    local half = E.cell / 2
     batch:add(quad, x + half, y + half, 0, scale, scale, half, half)
   end
 end
 
 -- data: game.frame's data; (x0, y0): the screen position of the board's top left corner.
 local function renderBoard(data, x0, y0)
-  local hidden = K.HIDDEN_LINES
+  local hidden = E.hidden
   local items = data.gems
   batch:clear()
 
@@ -105,14 +109,14 @@ local function renderBoard(data, x0, y0)
     LG.setLineWidth(2); LG.setLineStyle("smooth")
 
     if piece.blink then
-      LG.setColor(GT.red(), 0, 0, 1)
+      LG.setColor(anim.red(E.sec), 0, 0, 1)
     else
       LG.setColor(love.math.colorFromBytes(128, 128, 128, 255))
     end
 
-    dashedRectangle((piece.x - 1) * K.GEM_SIZE + x0,
-                    (piece.y - 1 - hidden) * K.GEM_SIZE + y0, K.GEM_SIZE, K.COLUMN_HEIGHT * K.GEM_SIZE,
-                    GT.dash, GT.dashPhase())
+    dashedRectangle((piece.x - 1) * E.cell + x0,
+                    (piece.y - 1 - hidden) * E.cell + y0, E.cell, 3 * E.cell,
+                    anim.DASH, anim.dashPhase(E.sec))
   end
 
   -- the sheet was rendered to a canvas, so its colors are already multiplied by their alpha.
@@ -133,11 +137,11 @@ local function renderBoard(data, x0, y0)
     if not v.hidden then bgem(v.cell, x0, y0, v.x, v.y - hidden, true, true, v.highlight) end
   end
 
-  rbombs(vanishing, K.BOARD_WIDTH, K.BOARD_HEIGHT, x0, y0)
+  rbombs(vanishing, E.cols, E.rows, x0, y0)
 end
 
 return {
-  update = function() end,
   createSheet = createSheet,
+  release = release,
   render = renderBoard
 }

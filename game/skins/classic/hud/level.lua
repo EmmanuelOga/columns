@@ -1,13 +1,13 @@
-local K = require("game.constants")
 local LG = love.graphics
+local E = require("game.skins.classic.env")
 
-local renderWindow = require('game.render.window')
+local renderWindow = require('game.skins.classic.hud.window')
 
 local function renderLevel(level, coords)
   renderWindow.render(level.name, coords, function(w, h)
-    local s = K.DEFAULT_MED:getHeight(" ")
+    local s = E.fonts.medium:getHeight(" ")
     LG.setColor(0, 1, 0)
-    LG.setFont(K.DEFAULT_MED)
+    LG.setFont(E.fonts.medium)
     LG.printf(level.message, w / 40, s * 0.5, w - w / 20)
   end)
 end

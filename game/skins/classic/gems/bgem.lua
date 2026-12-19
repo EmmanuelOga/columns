@@ -1,22 +1,22 @@
 -- draws one board cell (a core.cell integer) and its accessories: arrows, stays counter,
 -- the 'selected' frame, the destroy highlight.
-local K  = require("game.constants")
+local E = require("game.skins.classic.env")
 local cell = require("core.cell")
 
-local arrows    = require("game.render.gems.arrows")
-local burn      = require('game.render.gems.burn').render
-local fixed     = require("game.render.gems.fixed").render
-local highlight = require("game.render.gems.highlight")
-local number    = require("game.render.gems.number")
-local obstacle  = require("game.render.gems.obstacle").render
-local rgem      = require('game.render.gems.gem').render
-local selected  = require("game.render.gems.selected")
+local arrows    = require("game.skins.classic.gems.arrows")
+local burn      = require('game.skins.classic.gems.burn').render
+local fixed     = require("game.skins.classic.gems.fixed").render
+local highlight = require("game.skins.classic.gems.highlight")
+local number    = require("game.skins.classic.gems.number")
+local obstacle  = require("game.skins.classic.gems.obstacle").render
+local rgem      = require('game.skins.classic.gems.gem').render
+local selected  = require("game.skins.classic.gems.selected")
 
 -- bypassGem: only draw the accessories (the gem itself went into a sprite batch).
 -- destroying: the cell is being cleared: highlight it (in colour highlightColor, a wild one
 -- in the first colour if none is given) instead of its arrows and frame.
 local function render(c, x0, y0, bx, by, bypassGem, destroying, highlightColor)
-  local x, y = x0 + (bx - 1) * K.GEM_SIZE, y0 + (by - 1) * K.GEM_SIZE
+  local x, y = x0 + (bx - 1) * E.cell, y0 + (by - 1) * E.cell
   local kind = cell.kind(c)
 
   if not bypassGem then

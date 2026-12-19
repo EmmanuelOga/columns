@@ -1,11 +1,12 @@
 -- the big on-screen message: game.frame decides which one shows and where (o.pos: -1 above
 -- the screen, 0 centred, 1 below); this draws it.
-local K = require("game.constants")
 local LG = love.graphics
+local E = require("game.skins.classic.env")
 
 local function render(o)
   if not o then return end
-  local f = K.OSD_FONT
+  local f = E.fonts.osd
+  local SCREEN_WIDTH, SCREEN_HEIGHT = E.layout.w, E.layout.h
   local offset = f:getWidth("X") / 10
   local h = f:getHeight(o.text) / SCREEN_HEIGHT
   local mid = (1 - h) / 2

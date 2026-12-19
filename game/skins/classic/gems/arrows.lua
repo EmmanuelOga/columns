@@ -1,31 +1,26 @@
-local K = require("game.constants")
 local LG = love.graphics
+local E = require("game.skins.classic.env")
+local anim = require("game.skins.classic.anim")
 local PI = math.pi
 
 local pairs, ipairs = pairs, ipairs
 local match = string.match
 
 local hsl = require("utils.hsl")
-local tweener = require("tweener.base")
-local easing = require("tweener.easing")
 
 local unit = 16
 local arrow = { {8, 7, 10, 7, 10, 9, 8, 9}, {10, 6, 12, 8, 10, 10} }
 
-local tweens = tweener("loopforward") do
-  tweens.add(0.8, { offset = unit / 4 }, easing.outBounce)
-  tweens.add(0.1, { offset = unit / 7 }, easing.outQuad)
-end
 
 local function render(x, y, kind, high, colIdx)
   local scale
   if high then scale = 4 else scale = 1.5 end
-  if type(colIdx) ~= "number" or colIdx < 1 or colIdx > K.NUM_GEMS then colIdx = 1 end
-  local color = K.GEM_HSL_COLORS[colIdx]
+  if type(colIdx) ~= "number" or colIdx < 1 or colIdx > E.ncolors then colIdx = 1 end
+  local color = E.colors[colIdx]
 
   local polis = {}
 
-  local offset = tweens.getCurrentProperties().offset
+  local offset = anim.arrowOffset(E.sec)
 
   -- displace by offset and save in the polis table
   for _, current in ipairs(arrow) do
@@ -37,9 +32,9 @@ local function render(x, y, kind, high, colIdx)
   end
 
   LG.push()
-  LG.setLineWidth(3 * unit / (K.GEM_SIZE * scale)); LG.setLineStyle("smooth") -- 3 pixels, whatever the scale.
-  LG.translate(x + (K.GEM_SIZE * (1 - scale) / 2), y + (K.GEM_SIZE * (1 - scale) / 2))
-  LG.scale(K.GEM_SIZE / unit * scale, K.GEM_SIZE / unit * scale)
+  LG.setLineWidth(3 * unit / (E.cell * scale)); LG.setLineStyle("smooth") -- 3 pixels, whatever the scale.
+  LG.translate(x + (E.cell * (1 - scale) / 2), y + (E.cell * (1 - scale) / 2))
+  LG.scale(E.cell / unit * scale, E.cell / unit * scale)
 
   local function doArrow(draw)
     if draw then
@@ -64,6 +59,5 @@ local function render(x, y, kind, high, colIdx)
 end
 
 return {
-  update = function(dt) tweens.update(dt) end,
   render = render
 }
