@@ -300,6 +300,12 @@ local function menus(x0, y0, separation)
 
   self.add = add
   self.title = title
+  -- the labels of the items (not the titles), in order (the smoke test reads them)
+  self.labels = function()
+    local out = {}
+    for _, it in ipairs(items) do if it.item then out[#out + 1] = it.label end end
+    return out
+  end
   self.update = update
   self.render = render
   self.keypressed = keypressed

@@ -82,15 +82,48 @@ local function displacement(fa, fb)
     return out
   end
   local A, B = bucket(fa), bucket(fb)
+  local floor, abs = math.floor, math.abs
+  local function cellOf(x, y) return floor(x + 0.5) * 4096 + floor(y + 0.5) end
+  -- the items of a bucket by the cell they are nearest to: the nearest item is looked for in
+  -- the 3 x 3 cells around first (anything further is at least 1 away)
+  local grids = {}
+  local function grid(list)
+    local g = grids[list]
+    if g then return g end
+    g = {}
+    for _, o in ipairs(list) do
+      local c = cellOf(o.x, o.y)
+      g[c] = g[c] or {}
+      g[c][#g[c] + 1] = o
+    end
+    grids[list] = g
+    return g
+  end
+  local function dist(it, o) return abs(it.x - o.x) + abs(it.y - o.y) + abs((it.scale or 1) - (o.scale or 1)) end
   local function side(X, Y, dir)
     for k, list in pairs(X) do
       local other = Y[k] or {}
+      local g = grid(other)
       for _, it in ipairs(list) do
         local best = math.huge
         local bestIt
-        for _, o in ipairs(other) do
-          local d = math.abs(it.x - o.x) + math.abs(it.y - o.y) + math.abs((it.scale or 1) - (o.scale or 1))
-          if d < best then best, bestIt = d, o end
+        local cx, cy = floor(it.x + 0.5), floor(it.y + 0.5)
+        for gx = cx - 1, cx + 1 do
+          for gy = cy - 1, cy + 1 do
+            local near = g[gx * 4096 + gy]
+            if near then
+              for _, o in ipairs(near) do
+                local d = dist(it, o)
+                if d < best then best, bestIt = d, o end
+              end
+            end
+          end
+        end
+        if best >= 1 then
+          for _, o in ipairs(other) do
+            local d = dist(it, o)
+            if d < best then best, bestIt = d, o end
+          end
         end
         local shrunk = it.source == "vanishing" and (it.scale or 1)
         if shrunk and shrunk < best then best = shrunk end
@@ -138,9 +171,9 @@ function framecheck.continuity(eval, Ta, Tb, allowed, o)
   local evals = 0
   local function at(T) evals = evals + 1; return eval(T) end
   local failure
-  local function check(a, fa, b, fb)
+  local function check(a, fa, b, fb, d, w)
     if failure then return end
-    local d, w = displacement(fa, fb)
+    if not d then d, w = displacement(fa, fb) end
     if d <= tau then return end
     if b - a < eps then
       local T = (a + b) / 2
@@ -152,13 +185,13 @@ function framecheck.continuity(eval, Ta, Tb, allowed, o)
     if evals >= budget then return end -- out of budget: not proven either way
     local m = (a + b) / 2
     local fm = at(m)
-    local d1 = displacement(fa, fm)
-    local d2 = displacement(fm, fb)
+    local d1, w1 = displacement(fa, fm)
+    local d2, w2 = displacement(fm, fb)
     -- the larger half first (a jump stays in one half; a smooth motion halves)
     if d1 >= d2 then
-      check(a, fa, m, fm); check(m, fm, b, fb)
+      check(a, fa, m, fm, d1, w1); check(m, fm, b, fb, d2, w2)
     else
-      check(m, fm, b, fb); check(a, fa, m, fm)
+      check(m, fm, b, fb, d2, w2); check(a, fa, m, fm, d1, w1)
     end
   end
   check(Ta, eval(Ta), Tb, eval(Tb))

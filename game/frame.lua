@@ -121,12 +121,23 @@ local OSD_TOTAL = FX.OSD_IN + FX.OSD_HOLD + FX.OSD_OUT
 local EMPTY = {}
 
 -- integer hash of up to four integers, in [0, 1). Exact in doubles (no bit library needed).
+-- Each input goes through a MINSTD step and a modular squaring (non-linear), so neighbouring
+-- inputs (particle j and j + 1) do not give values in arithmetic progression.
 local P = 2147483647
+local function mulmod(x, y) -- x * y mod P, exact (y split in 16 bit halves)
+  local hi, lo = floor(y / 65536), y % 65536
+  return ((x * hi) % P * 65536 + x * lo) % P
+end
+local function mix(h)
+  h = (h * 48271) % P
+  return (mulmod(h, h + 3) + 1013904223) % P
+end
 function frame.hash(a, b, c, d)
-  local h = (a * 7919 + (b or 0) * 104729 + (c or 0) * 1299709 + (d or 0) * 15485863 + 12345) % P
-  h = (h * 48271) % P
-  h = (h * 48271) % P
-  return h / P
+  local h = mix(a % P + 12345)
+  h = mix((h + (b or 0)) % P)
+  h = mix((h + (c or 0)) % P)
+  h = mix((h + (d or 0)) % P)
+  return mix(h) / P
 end
 local hash = frame.hash
 
