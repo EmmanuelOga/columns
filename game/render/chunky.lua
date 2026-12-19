@@ -100,6 +100,13 @@ self.setMode = function(mode)
 end
 
 self.initialize()
-require("game.display").onResize(self.initialize)
+
+-- a new window size: a new grid. The effects start dark and build up, so the new one is run
+-- for a moment, or the background would go black while the window is being resized.
+local WARM_UP_STEPS, WARM_UP_DT = 60, 1 / 30
+require("game.display").onResize(function()
+  self.initialize()
+  for _ = 1, WARM_UP_STEPS do self.update(WARM_UP_DT) end
+end)
 
 return self
