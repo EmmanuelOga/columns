@@ -29,7 +29,7 @@ local function mainMenu()
     chunky.setMode('interference')
     newTitle()
     sounds.sfx("shock", 5, 0.1);
-    self.selectItem(selection or 1); self.setMousePosition()
+    self.selectItem(selection or 1)
   end
 
   self.onExit = function() selection = self.currentSelection() end

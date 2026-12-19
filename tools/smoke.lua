@@ -44,12 +44,8 @@ function smoke.install(game)
   love.audio.setVolume(0)
   love.audio.setVolume = function() end
 
-  -- never move the real cursor, and keep it away from the menus so a
-  -- mouse that happens to be over the window cannot select anything.
-  love.mouse.setPosition = function() end
-  love.mouse.getX = function() return -100 end
-  love.mouse.getY = function() return -100 end
-  love.mouse.getPosition = function() return -100, -100 end
+  -- the game must never move the real cursor (menus get mouse events, see below).
+  love.mouse.setPosition = function() error("smoke: the game moved the real mouse cursor") end
 
   -- ignore real input; only the timeline below presses and releases keys.
   local realKeypressed, realKeyreleased, synthetic = love.keypressed, love.keyreleased, false
@@ -74,7 +70,14 @@ function smoke.install(game)
     end
     return events
   end
-  love.mousepressed = function() log("ignored real mouse click") end
+  -- real mouse events are ignored; sendMouse below sends synthetic ones.
+  local realMouse = {}
+  for _, name in ipairs{"mousepressed", "mousemoved", "wheelmoved"} do
+    realMouse[name] = love[name]
+    love[name] = function()
+      if name == "mousepressed" then log("ignored real mouse click") end
+    end
+  end
 
 
   ------------------------------------------------------------------------------
@@ -95,6 +98,9 @@ function smoke.install(game)
   local function key(k)
     return "key " .. k, function() sendKey(k, true); sendKey(k, false) end
   end
+  -- a synthetic mouse event, through main.lua's handler.
+  local function sendMouse(name, ...) return realMouse[name](...) end
+
   local function keyDown(k) return "key down " .. k, function() sendKey(k, true) end end
   local function keyUp(k) return "key up " .. k, function() sendKey(k, false) end end
 
@@ -394,6 +400,49 @@ function smoke.install(game)
   at(0.8, shot("23-sound"))
   at(0.2, go("visuals menu", function() return require('game.menus.visuals')(game.getState()) end))
   at(0.8, shot("24-visuals"))
+  -- the mouse in a long menu (9 items, 7 shown): hover, the wheel on a multiple choice item,
+  -- the "..more.." row, the wheel scrolling, a click on Back.
+  local visualsMenu
+  local function rowY(i) -- the middle of the i-th shown row
+    local K = require("game.constants")
+    local H = K.MENUS_FONT:getHeight(" ")
+    return K.MENUS_Y0 + (i - 1) * H * 1.1 + H / 2
+  end
+  at(0.1, "mouse: hover and wheel in the visuals menu", function()
+    local K = require("game.constants")
+    visualsMenu = game.getState()
+    sendMouse("mousemoved", SCREEN_WIDTH / 2, rowY(3), 0, 1, false)
+    if visualsMenu.currentSelection() ~= 3 then
+      error("smoke: hovering row 3 selected " .. tostring(visualsMenu.currentSelection()))
+    end
+    local thunder = K.THUNDER_ENABLED
+    sendMouse("wheelmoved", 0, -1)
+    if K.THUNDER_ENABLED == thunder then error("smoke: the wheel on 'Fade to White' did not change it") end
+    sendMouse("wheelmoved", 0, 1)
+    if K.THUNDER_ENABLED ~= thunder then error("smoke: the wheel back did not restore 'Fade to White'") end
+    sendMouse("mousemoved", SCREEN_WIDTH / 2, rowY(6), 0, 1, false)
+    if visualsMenu.currentSelection() ~= 6 then error("smoke: hovering row 6 did not select item 6") end
+    log("mouse OK: hover selects the row under the pointer, the wheel steps an option and back")
+  end)
+  at(0.3, shot("24b-visuals-mouse"))
+  at(0.1, "mouse: scroll the visuals menu", function()
+    sendMouse("mousemoved", SCREEN_WIDTH / 2, rowY(8), 0, 1, false) -- the lower "..more.."
+    sendMouse("mousepressed", SCREEN_WIDTH / 2, rowY(8), 1, false, 1)
+    if visualsMenu.start ~= 2 then error("smoke: a click on ..more.. left the menu at " .. visualsMenu.start) end
+    sendMouse("wheelmoved", 0, 1) -- still over ..more..: the wheel scrolls back up
+    if visualsMenu.start ~= 1 then error("smoke: the wheel up left the menu at " .. visualsMenu.start) end
+    for _ = 1, 3 do sendMouse("wheelmoved", 0, -1) end -- the third one is past the end
+    if visualsMenu.start ~= 3 then error("smoke: three wheel steps down left the menu at " .. visualsMenu.start) end
+    log("mouse OK: ..more.. and the wheel scroll the long menu (start %d)", visualsMenu.start)
+  end)
+  at(0.3, shot("24c-visuals-scrolled"))
+  at(0.1, "mouse: click Back", function()
+    sendMouse("mousemoved", SCREEN_WIDTH / 4, rowY(7), 0, 1, false) -- item 9, Back
+    if visualsMenu.currentSelection() ~= 9 then error("smoke: hovering the last row did not select Back") end
+    sendMouse("mousepressed", SCREEN_WIDTH / 4, rowY(7), 1, false, 1)
+    if game.getState() == visualsMenu then error("smoke: clicking Back did not leave the visuals menu") end
+    log("mouse OK: a click on Back left the menu")
+  end)
   at(0.2, go("controls menu", function() return require('game.menus.controls')(game.getState()) end))
   at(0.8, shot("25-controls"))
   at(0.2, key("return"))
@@ -401,8 +450,7 @@ function smoke.install(game)
   at(0.2, go("konami test screen", function()
     return require('game.intros.konami')(require('game.menus.main')())
   end))
-  at(0.2, key("down"))
-  at(0.2, key("right"))
+  at(0.2, key("right")) -- the first item (BGM) is highlighted from the start
   at(0.8, shot("27-konami"))
   for _, mode in ipairs(require('game.render.chunky').modes) do
     at(0.2, "background " .. mode, function() require('game.render.chunky').setMode(mode) end)

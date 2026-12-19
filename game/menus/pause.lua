@@ -10,7 +10,7 @@ local function pauseMenu(game)
   self.onEnter = function()
     chunky.setMode('drops')
     -- highlight the first item, or the one used last (when coming back from Options).
-    self.selectItem(selection or 1); self.setMousePosition()
+    self.selectItem(selection or 1)
   end
   self.onExit = function() selection = self.currentSelection() end
 

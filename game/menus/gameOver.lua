@@ -10,7 +10,7 @@ local function optionsMenu(game)
   self.onEnter = function()
     chunky.setMode('fire')
     -- highlight Rewind, the first entry (after the four titles).
-    self.selectItem(5); self.setMousePosition()
+    self.selectItem(5)
   end
 
   local rewinds = game.scores.totals().rewinds

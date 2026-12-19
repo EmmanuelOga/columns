@@ -1,6 +1,6 @@
 local K = require("game.constants")
 local LG = love.graphics
-local LM = love.mouse
+local layout = require("game.menuLayout")
 
 local hsl = require('utils.hsl')
 local sounds = require('game.sounds')
@@ -9,19 +9,19 @@ local tweener = require('tweener.base')
 local easing = require('tweener.easing')
 
 -- factory function for menus.
-local function menus(x0, y0, separation, initialSelection)
+--
+-- Keyboard: up/down select, left/right change a multiple choice item, return activates,
+-- escape activates the last item. Mouse (events forwarded by main.lua): moving the pointer
+-- over an item selects it, a left click activates it (on a multiple choice item: the left
+-- or right half of the screen steps back or forward), the wheel steps a multiple choice item
+-- under the pointer or scrolls a long list. The keyboard never moves the pointer.
+local function menus(x0, y0, separation)
   local SELECTED_ANIM_TIME = 0.75
 
   local self = {x0=x0, y0=y0, separation=separation, start=1}
   local items, selected, activate = {}
   local moreUp, moreDown -- these are the more options outside the menu to allow the mouse to scroll up/down
-
-  local function setMousePosition()
-    if selected then
-      local h = K.MENUS_FONT:getHeight(" ")
-      LM.setPosition(LM.getX(), (selected - self.start) * h * self.separation + h / 2 + self.y0)
-    end
-  end
+  local pointerX, pointerY -- where the last mousemoved left the pointer
 
   local function newItem(label, callback)
     local self = {callback=callback, item=true}
@@ -56,6 +56,15 @@ local function menus(x0, y0, separation, initialSelection)
 
       self.left = function() return switchSelection(-1) end
       self.right = function() return switchSelection(1) end
+
+      -- shows the option with this data, without running the callback.
+      self.choose = function(data)
+        for i, option in ipairs(self.options) do
+          if option.data == data then
+            self.selection, self.label, self.data = i, option.label, option.data
+          end
+        end
+      end
     end
 
     self.tweens = tweener("forward")
@@ -88,7 +97,7 @@ local function menus(x0, y0, separation, initialSelection)
     end
   end
 
-  local function selectItem(index, keyboard)
+  local function selectItem(index)
     if not anyItems() then return end
 
     if index and index > 0 and index <= #items and selected ~= index then
@@ -106,8 +115,6 @@ local function menus(x0, y0, separation, initialSelection)
         sounds.sfx("menu")
         selected = index
         items[selected].tweens.setCurrent(1)
-
-        if keyboard then setMousePosition() end
       end
     end
   end
@@ -115,6 +122,11 @@ local function menus(x0, y0, separation, initialSelection)
   local function add(label, callback)
     local item = newItem(label, callback)
     items[#items + 1] = item
+    -- a menu opens with an item highlighted: the first one, until something else is selected.
+    if not selected then
+      selected = #items
+      item.tweens.setCurrent(1)
+    end
     return item
   end
 
@@ -202,51 +214,67 @@ local function menus(x0, y0, separation, initialSelection)
     end
   end
 
-  local function checkMousePosition()
-    local my, H, normal = LM.getY(), K.MENUS_FONT:getHeight(" "), false
-
-    local function checkIndex(index)
-      local y = (index - 1) * H * self.separation + self.y0
-      return my >= y and my <= y + H
-    end
-
-    for i, j in visibleIndexes() do
-      if checkIndex(i) then
-        normal = true
-        if items[j] and items[j].item then selectItem(j) end
-        break
-      end
-    end
-
+  -- what is under the pointer at (x, y): "item", index (an item or a title), "moreUp",
+  -- "moreDown" (only while shown), or nil.
+  local function pointerTarget(x, y)
+    if not y then return end
+    local H = K.MENUS_FONT:getHeight(" ")
+    local offset, count = layout.visible(#items, K.MAX_MENU_ITEMS, self.start)
+    local row = layout.rowAt(y, self.y0, H, self.separation, 1, count)
+    if row then return "item", offset + row end
     if #items > K.MAX_MENU_ITEMS then
-      if normal then
-        moreUp.selected = false; moreDown.selected = false
-
-      elseif checkIndex(K.MAX_MENU_ITEMS + 1) then
-        moreUp.selected = false; moreDown.selected = true
-
-      elseif checkIndex(0) then
-        moreUp.selected = true; moreDown.selected = false
+      if self.start > 1 and layout.onRow(y, 0, self.y0, H, self.separation) then return "moreUp" end
+      if self.start + K.MAX_MENU_ITEMS - 1 < #items and layout.onRow(y, K.MAX_MENU_ITEMS + 1, self.y0, H, self.separation) then
+        return "moreDown"
       end
     end
   end
 
-  local function mousepressed()
-    local current = items[selected]
+  -- highlights what is under the pointer.
+  local function hover(x, y)
+    local target, index = pointerTarget(x, y)
+    moreUp.selected, moreDown.selected = target == "moreUp", target == "moreDown"
+    if target == "item" and items[index].item then selectItem(index) end
+    return target, index
+  end
 
-    checkMousePosition()
+  local function mousemoved(x, y)
+    pointerX, pointerY = x, y
+    hover(x, y)
+  end
 
-    if moreUp.selected then moreUp.tweens.setCurrent(1); moreUp.callback()
-    elseif moreDown.selected then moreDown.tweens.setCurrent(1); moreDown.callback()
-    elseif current and current.multiple then
-      if LM.getX() > SCREEN_WIDTH / 2 then current.right() else current.left() end
-    elseif current then return activate()
+  local function mousepressed(x, y, button)
+    if button ~= 1 then return end
+    pointerX, pointerY = x, y
+    local target, index = hover(x, y)
+
+    if target == "moreUp" then moreUp.tweens.setCurrent(1); moreUp.callback()
+    elseif target == "moreDown" then moreDown.tweens.setCurrent(1); moreDown.callback()
+    elseif target == "item" and index == selected then
+      local current = items[selected]
+      if current.multiple then
+        if x > SCREEN_WIDTH / 2 then current.right() else current.left() end
+      else
+        return activate()
+      end
+    end
+  end
+
+  -- x, y: the wheel's movement (y > 0 away from the user).
+  local function wheelmoved(x, y)
+    local target, index = pointerTarget(pointerX, pointerY)
+    if target == "item" and items[index].multiple then
+      selectItem(index)
+      if y < 0 or x > 0 then items[index].right() elseif y > 0 or x < 0 then items[index].left() end
+    elseif #items > K.MAX_MENU_ITEMS and y ~= 0 then
+      if y > 0 then moreUp.callback() else moreDown.callback() end
+      hover(pointerX, pointerY) -- another item is under the pointer now
     end
   end
 
   local function keypressed(key)
-    if     key == 'up'     then selectItem(nextItemIndex(-1), true)
-    elseif key == 'down'   then selectItem(nextItemIndex(1), true)
+    if     key == 'up'     then selectItem(nextItemIndex(-1))
+    elseif key == 'down'   then selectItem(nextItemIndex(1))
     elseif key == 'left'   then if items[selected] and items[selected].multiple then items[selected].left() end
     elseif key == 'right'  then if items[selected] and items[selected].multiple then items[selected].right() end
     elseif key == 'return' then return activate()
@@ -262,7 +290,6 @@ local function menus(x0, y0, separation, initialSelection)
     end
     moreUp.tweens.update(dt)
     moreDown.tweens.update(dt)
-    checkMousePosition()
   end
 
   activate = function()
@@ -277,12 +304,13 @@ local function menus(x0, y0, separation, initialSelection)
   self.render = render
   self.keypressed = keypressed
   self.mousepressed = mousepressed
+  self.mousemoved = mousemoved
+  self.wheelmoved = wheelmoved
   self.activate = activate
-  self.selectPrev = function() selectItem((selected or 1) - 1, true) end
-  self.selectNext = function() selectItem((selected or 1) + 1, true) end
+  self.selectPrev = function() selectItem((selected or 1) - 1) end
+  self.selectNext = function() selectItem((selected or 1) + 1) end
   self.selectItem = selectItem
   self.currentSelection = function() return selected end
-  self.setMousePosition = setMousePosition
 
   moreUp = newItem("..more..", function()
     if self.start - 1 > 0 then
@@ -295,8 +323,6 @@ local function menus(x0, y0, separation, initialSelection)
       self.start = self.start + 1; sounds.sfx("menu")
     end
   end)
-
-  self.selectItem(initialSelection)
 
   return self
 end

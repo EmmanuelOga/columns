@@ -57,7 +57,7 @@ local function altDown() return love.keyboard.isDown("lalt", "ralt") end
 
 -- all love callbacks get delegated to the current state.
 -- any callback can change the state to the next one.
-for _, callbackName in ipairs{"mousepressed"} do -- ha! there used to be more stuff in this table.
+for _, callbackName in ipairs{"mousepressed", "mousemoved", "wheelmoved"} do
   love[callbackName] = function(...)
     local callback = state[callbackName]
     if callback then state = transition(state, callback(...)) end

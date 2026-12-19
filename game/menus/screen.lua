@@ -36,6 +36,9 @@ local function screenMenu(returnTo)
 
   self.add("Back", function() return returnTo end)
 
+  -- F11 or alt+return while this menu is shown: show the new state.
+  self.resize = function() window.choose(SCREEN_FULLSCREEN and "fullscreen" or "windowed") end
+
   function self.draw()
     LG.setFont(K.MENUS_FONT)
     LG.setColor(0, 1, 0, 1)

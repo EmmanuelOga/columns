@@ -10,7 +10,7 @@ local function optionsMenu(returnTo)
 
   self.onEnter = function()
     chunky.setMode('drops')
-    self.selectItem(selection or 1); self.setMousePosition()
+    self.selectItem(selection or 1)
   end
 
   self.onExit = function()
