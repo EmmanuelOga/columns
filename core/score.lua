@@ -21,4 +21,52 @@
 -- All functions mutate and return s. Play time and keys pressed are presentation concerns
 -- and are not kept here.
 
-error("core.score: not implemented yet (see the contract above and tests/core)")
+
+local score = {}
+
+function score.new()
+  return { score = 0, matches = 0, levelMatches = 0, combo = 0,
+           longMatches = 0, multiple = 0, combos = {}, softDrops = 0, hardDrops = 0 }
+end
+
+function score.softDrop(s)
+  s.softDrops = s.softDrops + 1
+  s.score = s.score + 1
+  return s
+end
+
+function score.lock(s, hard, h)
+  if s.combo > 0 then
+    s.combos[s.combo] = (s.combos[s.combo] or 0) + 1
+    s.combo = 0
+  end
+  if hard then
+    s.hardDrops = s.hardDrops + 1
+    s.score = s.score + h
+  end
+  return s
+end
+
+function score.round(s, result, mins)
+  local cells = #result.cleared - result.burns
+  s.matches = s.matches + cells
+  s.levelMatches = s.levelMatches + cells
+  s.score = s.score + 13 * cells
+
+  local streaks = #result.runs + result.chains
+  s.combo = s.combo + streaks
+  if streaks > 0 then s.score = s.score + 39 * s.combo end
+
+  local dirs, seen = 0, {}
+  for _, run in ipairs(result.runs) do
+    if not seen[run.dir] then seen[run.dir] = true; dirs = dirs + 1 end
+    if run.len > mins[run.dir] then s.longMatches = s.longMatches + 1 end
+  end
+  if dirs > 1 then
+    s.multiple = s.multiple + dirs
+    s.score = s.score + 26 * dirs
+  end
+  return s
+end
+
+return score
