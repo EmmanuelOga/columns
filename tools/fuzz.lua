@@ -1,6 +1,8 @@
 -- The fuzzer: plays many games headless (plain Lua, no love) through game.session, exactly as
 -- the game screen drives it, with input policies that resemble play, and checks every tick
--- (tests/support/harness.lua: the invariants, rewinds, the drawn list, the finale, snapshots).
+-- (tests/support/harness.lua: the invariants, rewinds and trips back to any tick, the timeline's
+-- at() and events() against what was played, backwards scrubs, the drawn list, the finale,
+-- snapshots).
 -- On a violation it shrinks the game's input, writes a reproduction and exits 1.
 --
 --   mise run fuzz                          20 seconds from seed 1
@@ -91,7 +93,7 @@ end
 local function play(game, stats, inputs)
   return harness.run{ level = game.level, opts = game.opts, checkSeed = game.seed, stats = stats,
                       maxTicks = args.maxTicks, input = inputs,
-                      driver = not inputs and policy.driver(game.g, game.style) or nil }
+                      driver = not inputs and policy.driver(game.g, game.style, { travel = true }) or nil }
 end
 
 local function kindOf(f) return f.kind .. ":" .. (string.match(f.message, "^([%w%-]+):") or "") end
@@ -156,7 +158,8 @@ local COLUMNS = {
   { "rewinds_settling", "rw-settl" }, { "rewinds_over", "rw-over" }, { "over_lock", "over-lock" },
   { "over_floor", "over-flr" }, { "wins", "wins" }, { "selectedCleared", "selected" }, { "pinnedCleared", "pinned" },
   { "staysLost", "stays" }, { "wildsCleared", "wilds" }, { "obstaclesCleared", "obstacles" },
-  { "multiDir", "multidir" }, { "snapshotChecks", "snapshots" },
+  { "multiDir", "multidir" }, { "snapshotChecks", "snapshots" }, { "travels", "travels" },
+  { "travels_clearing", "tr-clear" }, { "travels_over", "tr-over" }, { "atChecks", "at-checks" }, { "scrubChecks", "scrubs" },
 }
 
 local stats, labels = {}, {}

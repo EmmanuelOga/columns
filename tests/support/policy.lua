@@ -3,7 +3,11 @@
 -- the game. It decides from a generator (tests.support.prop) and from what it sees in the state,
 -- like a player looking at the screen.
 --
---   policy.driver(g, style) -> driver     style: "player", "chaos", "rewinder", "idle", "mixed"
+--   policy.driver(g, style, opts) -> driver     style: "player", "chaos", "rewinder", "idle", "mixed"
+--     opts.travel = true: also trips back in time, "<n" (n ticks back, n < 300, any tick: the
+--     timeline truncated anywhere), at random moments, in every phase but "won". Without it
+--     the driver makes exactly the choices it made before trips existed (tools/golden.lua
+--     relies on that).
 --   policy.STYLES
 --
 -- Behaviours, mixed by style: doing nothing (short and long), long holds of left / right /
@@ -85,18 +89,19 @@ local function plan(state, g)
 end
 
 local WEIGHTS = {
-  player   = { target = 30, idle = 2, hold = 1, burst = 1, hard = 1, soft = 1, mash = 0, rewind = 1 },
-  mixed    = { target = 10, idle = 3, hold = 3, burst = 2, hard = 2, soft = 2, mash = 1, rewind = 2 },
-  chaos    = { target = 2,  idle = 2, hold = 4, burst = 3, hard = 3, soft = 3, mash = 4, rewind = 2 },
-  rewinder = { target = 10, idle = 2, hold = 1, burst = 1, hard = 2, soft = 1, mash = 1, rewind = 6 },
-  idle     = { target = 1,  idle = 12, hold = 1, burst = 0, hard = 0, soft = 1, mash = 0, rewind = 1 },
+  player   = { target = 30, idle = 2, hold = 1, burst = 1, hard = 1, soft = 1, mash = 0, rewind = 1, travel = 1 },
+  mixed    = { target = 10, idle = 3, hold = 3, burst = 2, hard = 2, soft = 2, mash = 1, rewind = 2, travel = 2 },
+  chaos    = { target = 2,  idle = 2, hold = 4, burst = 3, hard = 3, soft = 3, mash = 4, rewind = 2, travel = 2 },
+  rewinder = { target = 10, idle = 2, hold = 1, burst = 1, hard = 2, soft = 1, mash = 1, rewind = 6, travel = 4 },
+  idle     = { target = 1,  idle = 12, hold = 1, burst = 0, hard = 0, soft = 1, mash = 0, rewind = 1, travel = 1 },
 }
 
-local function choose(g, weights)
+-- travel last, and weighing nothing without opts.travel: the other draws stay as they were.
+local function choose(g, weights, travel)
   local total = 0
-  for _, w in pairs(weights) do total = total + w end
+  for name, w in pairs(weights) do if name ~= "travel" or travel then total = total + w end end
   local r = g:int(1, total)
-  for _, name in ipairs{ "target", "idle", "hold", "burst", "hard", "soft", "mash", "rewind" } do
+  for _, name in ipairs{ "target", "idle", "hold", "burst", "hard", "soft", "mash", "rewind", "travel" } do
     r = r - weights[name]
     if r <= 0 then return name end
   end
@@ -105,7 +110,10 @@ end
 local SIDE = { "left", "right" }
 local ALL = { "left", "right", "rotateUp", "rotateDown", "softDrop", "hardDrop", "rewind" }
 
-function policy.driver(g, style)
+local function trip(g) return { "<" .. g:int(1, 299) } end
+
+function policy.driver(g, style, opts)
+  local travel = opts and opts.travel
   local weights = WEIGHTS[style] or WEIGHTS.mixed
   local queue, head = {}, 1
   local overs, lastPieces = 0, nil
@@ -118,19 +126,21 @@ function policy.driver(g, style)
       overs = overs + 1
       if overs > overLimit then return false end
       idle(q, g:int(0, 90))
+      if travel and g:oneIn(3) then q[#q + 1] = trip(g); return q end
       if g:oneIn(3) then hold(q, "rewind", g:int(2, 80)) else q[#q + 1] = tap("rewind") end
       return q
     end
     if state.phase ~= "falling" then
       -- clearing or settling: wait, or rewind in the middle of it
       if g:oneIn(style == "rewinder" and 3 or 25) then
-        idle(q, g:int(0, 20)); q[#q + 1] = tap("rewind")
+        idle(q, g:int(0, 20))
+        if travel and g:bool() then q[#q + 1] = trip(g) else q[#q + 1] = tap("rewind") end
       else
         idle(q, g:int(1, 10))
       end
       return q
     end
-    local what = choose(g, weights)
+    local what = choose(g, weights, travel)
     if what == "target" then
       if state.pieces == lastPieces then idle(q, g:int(1, 20)); return q end
       lastPieces = state.pieces
@@ -178,6 +188,8 @@ function policy.driver(g, style)
       for a in pairs(down) do release[#release + 1] = "-" .. L[a] end
       table.sort(release)
       q[#q + 1] = release
+    elseif what == "travel" then
+      q[#q + 1] = trip(g)
     elseif what == "rewind" then
       if g:oneIn(4) then hold(q, "rewind", g:int(2, 120)) else q[#q + 1] = tap("rewind") end
     end
