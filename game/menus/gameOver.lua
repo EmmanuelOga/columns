@@ -13,7 +13,7 @@ local function optionsMenu(game)
 
   self.title("")
   self.title("")
-  self.title("Final Score: "..game.scores.score)
+  self.title("Final Score: "..game.scores.totalScore())
   self.title("")
 
   self.add("Back to Menu", function()

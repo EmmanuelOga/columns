@@ -1,6 +1,7 @@
 local K = require("game.constants")
 local menus = require('game.menus')
 local chunky = require('game.render.chunky')
+local rscores = require('game.render.scores')
 
 local function pauseMenu(game)
   local self = menus(K.MENUS_X0, K.MENUS_Y0, 1.1)
@@ -15,7 +16,7 @@ local function pauseMenu(game)
   self.add("Return to Game", function() return game end)
 
   function self.draw()
-    game.scores.renderStats(K.MENUS_X0, SCREEN_HEIGHT / 20)
+    rscores.stats(game.scores.stats(), K.MENUS_X0, SCREEN_HEIGHT / 20)
     self.render(K.MENUS_X0, K.MENUS_Y0 * 1.5)
   end
 

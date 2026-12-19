@@ -5,6 +5,7 @@ local menus = require('game.menus')
 local loveUtils = require('utils.love')
 local chunky = require('game.render.chunky')
 local levelLoader = require('game.levelLoader')
+local rscores = require('game.render.scores')
 
 local function mainMenu(game)
   local self = menus(K.MENUS_X0, K.MENUS_Y0, 1.1)
@@ -35,7 +36,7 @@ local function mainMenu(game)
   local congrat = CONGRATS[math.random(#CONGRATS)]
 
   function self.draw()
-    game.scores.renderStats(K.MENUS_X0, SCREEN_HEIGHT / 20)
+    rscores.stats(game.scores.stats(), K.MENUS_X0, SCREEN_HEIGHT / 20)
 
     LG.setFont(K.MENUS_FONT)
     LG.setColor(0, 1, 0, 1)
