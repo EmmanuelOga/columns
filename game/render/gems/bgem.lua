@@ -1,7 +1,6 @@
 -- draws one board cell (a core.cell integer) and its accessories: arrows, stays counter,
 -- the 'selected' frame, the destroy highlight.
 local K  = require("game.constants")
-local random = math.random
 local cell = require("core.cell")
 
 local arrows    = require("game.render.gems.arrows")
@@ -14,8 +13,9 @@ local rgem      = require('game.render.gems.gem').render
 local selected  = require("game.render.gems.selected")
 
 -- bypassGem: only draw the accessories (the gem itself went into a sprite batch).
--- destroying: the cell is being cleared: highlight it instead of its arrows and frame.
-local function render(c, x0, y0, bx, by, bypassGem, destroying)
+-- destroying: the cell is being cleared: highlight it (in colour highlightColor, a wild one
+-- in the first colour if none is given) instead of its arrows and frame.
+local function render(c, x0, y0, bx, by, bypassGem, destroying, highlightColor)
   local x, y = x0 + (bx - 1) * K.GEM_SIZE, y0 + (by - 1) * K.GEM_SIZE
   local kind = cell.kind(c)
 
@@ -34,7 +34,7 @@ local function render(c, x0, y0, bx, by, bypassGem, destroying)
   if not destroying and cell.stays(c) > 1 then number(x, y, cell.stays(c) - 1) end
 
   if destroying then
-    highlight(x, y, kind == "wild" and random(K.NUM_GEMS) or cell.color(c))
+    highlight(x, y, highlightColor or (kind == "wild" and 1 or cell.color(c)))
   elseif cell.selected(c) then
     selected(x, y)
   end

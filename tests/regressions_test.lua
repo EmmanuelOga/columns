@@ -4,6 +4,7 @@ local cell    = require("core.cell")
 local harness = require("tests.support.harness")
 local synth   = require("tests.support.synth")
 local session = require("game.session")
+local frame   = require("game.frame")
 
 local function n(color, o)
   local t = { color = color }
@@ -11,36 +12,34 @@ local function n(color, o)
   return cell.normal(t)
 end
 
--- all the finales that are due now
-local function finales(s)
-  local out = {}
-  while true do
-    local f = session.takeFinale(s)
-    if not f then return out end
-    out[#out + 1] = f
+-- the ticks k whose (k - 1, k] has the end of a clearing phase (the "destroy" sound)
+local function destroyTicks(s, last)
+  local cache, out = frame.new(), {}
+  for k = 1, last do
+    for _, c in ipairs(frame.cues(cache, s.timeline, k - 1, k)) do
+      if c.name == "destroy" then out[#out + 1] = k end
+    end
   end
+  return out
 end
 
 context("fuzzer regressions", function()
   -- Symptom: when a clear only takes a stay from gems with numbers and nothing falls, the next
   -- clear starts on the same tick and the first clear's crash sound and screen shake never came.
-  test("finale: a clear that ends into another clear on the same tick still gets its end effect", function()
+  test("clear end: a clear that ends into another clear on the same tick still gets its end effect", function()
     local level = { mins = { horz = 3 }, timer = false, map = "| a a a . . |", legend = { a = n(1, { stays = 2 }) },
                     newPiece = function() return { n(4), n(5), n(6) } end }
     local s = session.new(level, { seed = 1, w = 5, h = 8 })
     local events = session.step(s, { hardDrop = true })
     assert_equal(events[#events].type, "cleared")
-    local fired = {}
-    for _ = 1, 70 do
-      session.step(s, {})
-      for _, f in ipairs(finales(s)) do fired[#fired + 1] = { at = s.state.tick, tick = f.tick } end
-    end
+    for _ = 1, 70 do session.step(s, {}) end
+    local fired = destroyTicks(s, 70)
     assert_equal(#fired, 2)
-    assert_equal(fired[1].at, 31); assert_equal(fired[1].tick, 31)
-    assert_equal(fired[2].at, 61); assert_equal(fired[2].tick, 61)
+    assert_equal(fired[1], 31)
+    assert_equal(fired[2], 61)
   end)
 
-  test("finale: the fuzzer's shrunk reproduction (seed 3, game 26)", function()
+  test("clear end: the fuzzer's shrunk reproduction (seed 3, game 26)", function()
     local spec
     spec = {
       config = {

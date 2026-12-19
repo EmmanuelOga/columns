@@ -6,7 +6,8 @@ local easing = require('tweener.easing')
 
 local sounds = require('game.sounds')
 
--- just a fade to white right now.
+-- the fade to white. In the game its alpha is game.frame's (render(alpha)); the intros and
+-- the 'n' key use the tween here (trigger, update, render()).
 local thunder = tweener("forward") do
   thunder.add({bright = 0})
   thunder.add({bright = 1}, 0.05, easing.outElastic)
@@ -14,21 +15,20 @@ local thunder = tweener("forward") do
   thunder.setCurrent(3)
 end
 
-local function render()
-  if K.THUNDER_ENABLED then
+local function render(alpha)
+  if not K.THUNDER_ENABLED then return end
+  if alpha == nil then
     local b = thunder.getCurrentProperties().bright
-
-    if b > 0 then
-      LG.setBlendMode("add")
-
-      if b > 212 / 255 then -- flicker a little while at the peak.
-        LG.setColor(1, 1, 1, (0.5 + math.random() * (b - 0.5) / 10) / 1.5)
-      else
-        LG.setColor(1, 1, 1, b / 1.5)
-      end
-
-      LG.rectangle("fill", 0, 0, LG.getWidth(), LG.getHeight())
+    if b > 212 / 255 then -- flicker a little while at the peak.
+      alpha = (0.5 + math.random() * (b - 0.5) / 10) / 1.5
+    else
+      alpha = b / 1.5
     end
+  end
+  if alpha > 0 then
+    LG.setBlendMode("add")
+    LG.setColor(1, 1, 1, alpha)
+    LG.rectangle("fill", 0, 0, LG.getWidth(), LG.getHeight())
   end
 end
 

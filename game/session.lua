@@ -21,7 +21,7 @@
 -- game.input's state is reset (keys pressed while rewinding never reach the game), and the
 -- rate ramps back from 0 to the set rate over REWIND.RAMP ticks. The acceleration starts over
 -- on the next press. There is no rewind after the level is won; from game over the game comes
--- back to life.
+-- back to life (a press long after the end starts back from the end, not from the playhead).
 --
 --   local s = session.new(level, { seed, w, h, config, levelNumber, version })
 --   s.timeline, s.state (the live state at the head; replaced by a truncate: read it through s),
@@ -123,7 +123,10 @@ end
 function session.startRewind(s)
   if s.isRewinding or not session.canRewind(s) then return false end
   s.isRewinding, s.held = true, 0
-  s.rewindFrom = min(s.T, timeline.head(s.timeline))
+  -- (after the end the playhead ran on: the rewind starts from the end itself)
+  local head = timeline.head(s.timeline)
+  if s.T > head + 1 then s.T = head + 1 - 1e-9 end
+  s.rewindFrom = min(s.T, head)
   s.rewinds = s.rewinds + 1
   s.rate = -session.rewindSpeed(0)
   return true

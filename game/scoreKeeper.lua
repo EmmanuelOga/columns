@@ -2,26 +2,26 @@
 --
 -- It computes nothing about the rules: the level's score is state.score (core.score). It adds
 -- what the core does not keep: totals carried over from the previous levels of a run, keys
--- pressed, play time across rewinds, rewinds, and the rolling number shown on screen. Pure (no love); the drawing is in
--- game/render/scores.lua.
+-- pressed, play time across rewinds (it keeps growing), rewinds and the time they went back.
+-- The rolling number shown on screen is game.frame's (with baseScore()). Pure (no love); the
+-- drawing is in game/render/scores.lua.
 --
 --   local keeper = scoreKeeper()
 --   keeper.attach(state)        a level starts with this sim state; the totals of the state
 --                               attached before are carried over when it played another
 --                               level. A state of the same level (one restored from a
 --                               snapshot by a rewind) replaces it: score and matches are the
---                               restored state's, but play time does not go back (the ticks
---                               played in the abandoned future stay counted)
+--                               restored state's
 --   keeper.keyPress()
---   keeper.rewound()            one rewind happened (counted per level and in total)
+--   keeper.rewound(back, lost)  one rewind happened: back ticks of game time rewound, lost
+--                               ticks of play forgotten (they stay in the play time)
+--   keeper.baseScore()          the score of the levels played before this one
 --   keeper.totals()             -> see below
 --   keeper.totalScore()
 --   keeper.stats()              -> rows for the pause / next level screens
 --   keeper.startMessages()      -> messages for the start of the level
 --   keeper.clearedMessages(e)   -> messages, effects for a "cleared" event (call it right
 --                                  after the sim.step that returned the event)
---   keeper.update(dt)           -> true while the shown score is still rolling up
---   keeper.shown()              -> the number to show
 --
 -- A message is { text = string, high = boolean }; high ones also go to the big on-screen
 -- display. effects = { stripes = boolean } (a combo of 3 or more).
@@ -32,7 +32,6 @@ local cell  = require("core.cell")
 local scoreKeeper = {}
 
 scoreKeeper.TICKS_PER_SECOND = 60
-scoreKeeper.ROLL_SPEED = 250 -- points per second the shown score rolls up
 
 local DIRS = { "vert", "horz", "upDiag", "downDiag" }
 local LONG_NAMES = { vert = "Vertical", horz = "Horizontal", upDiag = "Up Diagonal", downDiag = "Down Diagonal" }
@@ -114,7 +113,9 @@ function scoreKeeper.statsRows(t)
   row("title", "Level Stats")
   row("data", "Level Play Time", scoreKeeper.timeString(t.levelTicks / tps))
   row("data", "Level Matches", t.levelMatches)
-  if t.levelRewinds > 0 then row("data", "Level Rewinds", t.levelRewinds) end
+  if t.levelRewinds > 0 then
+    row("data", "Level Rewinds", t.levelRewinds .. " (" .. scoreKeeper.timeString(t.levelRewound / tps) .. ")")
+  end
 
   local seconds, kps = t.totalTicks / tps, 0
   if seconds > 0 then kps = math.ceil(t.keys / seconds * 100) / 100 end
@@ -122,7 +123,10 @@ function scoreKeeper.statsRows(t)
   row("title", "Cumulative Stats")
   row("data", "Total Play Time", scoreKeeper.timeString(seconds))
   row("data", "Keys Pressed", t.keys .. " (" .. kps .. " K.P.S.)")
-  if t.rewinds > 0 then row("data", "Rewinds", t.rewinds) end
+  if t.rewinds > 0 then
+    row("data", "Rewinds", t.rewinds)
+    row("data", "Time Rewound", scoreKeeper.timeString(t.rewound / tps))
+  end
 
   row()
   row("data", "Total Matches", t.matches)
@@ -154,10 +158,10 @@ end
 local function new()
   local self = {}
   -- totals of the levels played before the current one.
-  local base = { score = 0, matches = 0, ticks = 0, combos = {}, multiple = 0, longMatches = 0, rewinds = 0 }
-  local keys, shown, state = 0, 0, nil
-  -- this level: ticks played in futures a rewind abandoned, and rewinds.
-  local lostTicks, levelRewinds = 0, 0
+  local base = { score = 0, matches = 0, ticks = 0, combos = {}, multiple = 0, longMatches = 0, rewinds = 0, rewound = 0 }
+  local keys, state = 0, nil
+  -- this level: ticks played in futures a rewind abandoned, rewinds and the ticks they went back.
+  local lostTicks, levelRewinds, levelRewound = 0, 0, 0
 
   local function fold(s)
     local sc = s.score
@@ -165,6 +169,7 @@ local function new()
     base.matches = base.matches + sc.matches
     base.ticks = base.ticks + s.tick + lostTicks
     base.rewinds = base.rewinds + levelRewinds
+    base.rewound = base.rewound + levelRewound
     base.multiple = base.multiple + sc.multiple
     base.longMatches = base.longMatches + sc.longMatches
     addCombos(base.combos, sc.combos, sc.combo) -- a combo still running when the level ended counts
@@ -173,16 +178,20 @@ local function new()
   function self.attach(newState)
     if state and state.level ~= newState.level then
       fold(state)
-      lostTicks, levelRewinds = 0, 0
-    elseif state then
-      lostTicks = lostTicks + math.max(0, state.tick - newState.tick)
+      lostTicks, levelRewinds, levelRewound = 0, 0, 0
     end
     state = newState
   end
 
   function self.keyPress() keys = keys + 1 end
 
-  function self.rewound() levelRewinds = levelRewinds + 1 end
+  function self.rewound(back, lost)
+    levelRewinds = levelRewinds + 1
+    levelRewound = levelRewound + (back or 0)
+    lostTicks = lostTicks + (lost or 0)
+  end
+
+  function self.baseScore() return base.score end
 
   function self.totals()
     local sc = state and state.score or { score = 0, matches = 0, levelMatches = 0, combos = {}, combo = 0, multiple = 0, longMatches = 0 }
@@ -202,6 +211,8 @@ local function new()
       longMatches = base.longMatches + sc.longMatches,
       levelRewinds = levelRewinds,
       rewinds = base.rewinds + levelRewinds,
+      levelRewound = levelRewound,
+      rewound = base.rewound + levelRewound,
     }
   end
 
@@ -225,18 +236,6 @@ local function new()
     return scoreKeeper.messagesFor(result, state.level.mins, state.score.combo,
                                    state.score.levelMatches, before, after)
   end
-
-  function self.update(dt)
-    local target = self.totalScore()
-    if shown < target then
-      shown = math.min(target, shown + dt * scoreKeeper.ROLL_SPEED)
-      return true
-    end
-    shown = target
-    return false
-  end
-
-  function self.shown() return math.ceil(shown) end
 
   return self
 end

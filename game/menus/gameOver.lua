@@ -9,7 +9,7 @@ local function optionsMenu(game)
 
   self.onEnter = function()
     chunky.setMode('fire')
-    -- highlight Rewind, the first entry (after the four titles).
+    -- the first entry (after the four titles).
     self.selectItem(5)
   end
 
@@ -18,9 +18,6 @@ local function optionsMenu(game)
   self.title("")
   self.title("Final Score: "..game.scores.totalScore())
   self.title(rewinds > 0 and "Rewinds: " .. rewinds or "")
-
-  -- back to the checkpoint of the piece that ended the game (again: earlier).
-  self.add("Rewind", function() game.rewind(); return game end)
 
   self.add("Back to Menu", function()
     return require('game.menus.main')()
@@ -32,6 +29,17 @@ local function optionsMenu(game)
     self.add("Replay Level", function() return require('game.single')(game.level.number) end)
   end
 
+  -- the rewind key brings the game back, rewinding while it is held (game.single's key
+  -- release resumes play)
+  local menuKeypressed = self.keypressed
+  self.keypressed = function(key, ...)
+    if key == K.KEYS_SINGLE.REWIND and game.canRewind() then
+      game.startRewind()
+      return game
+    end
+    return menuKeypressed(key, ...)
+  end
+
   function self.draw()
     LG.setBlendMode("alpha")
 
@@ -41,6 +49,10 @@ local function optionsMenu(game)
     local y = K.MENUS_TITLE_Y0
     loveUtils.printCenter("GAME", y - d)
     loveUtils.printCenter("OVER", y + d)
+
+    LG.setFont(K.DEFAULT_FONT)
+    LG.setColor(1, 1, 1, 0.75)
+    loveUtils.printCenter("Hold " .. string.upper(K.KEYS_SINGLE.REWIND) .. " to rewind", SCREEN_HEIGHT * 0.9)
 
     self.render(K.MENUS_X0, K.MENUS_Y0)
   end

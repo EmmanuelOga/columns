@@ -56,7 +56,7 @@ if format > recording.FORMAT then
     args.file, format, recording.FORMAT))
   os.exit(2)
 elseif format < recording.FORMAT then
-  say(string.format("recording format %d (older than %d): its rewinds are replayed with the rewind rule of game.session", format, recording.FORMAT))
+  say(string.format("recording format %d (older than %d): its rewinds are replayed with the rewind rule of that time", format, recording.FORMAT))
 end
 if version and data.version ~= version then
   say(string.format("WARNING: recorded by version %s, this is %s; replaying anyway", tostring(data.version), version))

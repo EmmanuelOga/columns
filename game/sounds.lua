@@ -179,6 +179,26 @@ local s = sounds()
 
 s.shuffleTime = false
 
+-- the rewind cue: a quiet loop whose pitch follows the rewind speed (rate: times normal speed,
+-- positive), or silence (nil).
+local REWIND_CUE, REWIND_VOLUME = "media/sounds/twinkle.ogg", 0.3
+local rewindSource
+function s.rewindCue(rate)
+  if not rate or K.SFX_VOLUME <= 0 then
+    if rewindSource and rewindSource:isPlaying() then rewindSource:stop() end
+    return
+  end
+  if not rewindSource then
+    rewindSource = love.audio.newSource(REWIND_CUE, "static")
+    rewindSource:setLooping(true)
+  end
+  -- half speed: pitch 0.6; each doubling of the speed a little higher, up to 2
+  local pitch = math.max(0.5, math.min(2, 0.6 + 0.2 * math.log(math.max(rate, 0.01) / 0.5) / math.log(2)))
+  rewindSource:setPitch(pitch)
+  rewindSource:setVolume(K.SFX_VOLUME * REWIND_VOLUME)
+  if not rewindSource:isPlaying() then rewindSource:play() end
+end
+
 s.addSfx("alarm",    "seq", "alarm.ogg")
 s.addSfx("nonfit",   "seq", "lock.ogg")
 s.addSfx("destroy",  "mul", "crash.ogg")

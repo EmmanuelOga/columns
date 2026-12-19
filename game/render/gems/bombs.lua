@@ -8,7 +8,8 @@ local STEPS = {
   ["1"] = { -1, -1 }, ["2"] = { 1, -1 }, ["3"] = { -1, 1 }, ["4"] = { 1, 1 },
 }
 
--- vanishing: anim.vanishing's list; w, h: the board size.
+-- vanishing: the frame's cleared cells (game.frame "vanishing" and "flash" gems); w, h: the
+-- board size. The arrows are drawn on whole cells.
 local function renderBombs(vanishing, w, h, x0, y0)
   local marks, colors = {}, {}
   for _, v in ipairs(vanishing) do
@@ -16,7 +17,7 @@ local function renderBombs(vanishing, w, h, x0, y0)
     for i = 1, #dirs do
       local d = string.sub(dirs, i, i)
       local step = STEPS[d]
-      local x, y = v.x, v.y
+      local x, y = math.floor(v.x + 0.5), math.floor(v.y + 0.5)
       while x >= 1 and y >= 1 and x <= w and y <= h do
         local key = (y - 1) * w + x
         marks[key] = (marks[key] or "") .. d

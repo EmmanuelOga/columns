@@ -1,15 +1,13 @@
--- game.session (the love-free part of the game screen), game.recording and game.view.drawList.
-local cell      = require("core.cell")
+-- game.session (the love-free part of the game screen: the playhead) and game.recording. The
+-- rewind key's behaviours are in tests/rewind_test.lua, what is drawn in tests/frame_test.lua.
 local sim       = require("core.sim")
+local timeline  = require("core.timeline")
 local input     = require("game.input")
 local session   = require("game.session")
 local recording = require("game.recording")
-local view      = require("game.view")
-local anim      = require("game.anim")
 local serialize = require("utils.serialize")
 local sandbox   = require("utils.sandbox")
 
-local function n(color) return cell.normal{ color = color } end
 local ALL3 = { vert = 3, horz = 3, upDiag = 3, downDiag = 3 }
 local function level()
   return { mins = ALL3, timer = false, newPiece = function(ctx) return ctx.cells end }
@@ -59,16 +57,24 @@ context("game.recording", function()
 
   test("a recording with rewinds and trips back to any tick replays to the same game", function()
     local s = session.new(level(), { seed = 9, w = 6, h = 12, levelNumber = 1 })
-    for t = 1, 900 do
-      session.step(s, { hardDrop = t % 37 == 0, left = t % 5 == 0, rotateUp = t % 7 == 0 })
-      if t % 150 == 0 then session.rewind(s) end
-      if t % 220 == 0 then session.travel(s, math.max(0, s.state.tick - 77)) end
+    local keys = input.new()
+    local hooks = { actions = function(t) return { hardDrop = t % 37 == 0, left = t % 5 == 0, rotateUp = t % 7 == 0 } end }
+    for f = 1, 900 do
+      session.advance(s, 1, keys, hooks)
+      if f % 150 == 0 then -- 6 rewinds of about 25 ticks
+        session.startRewind(s)
+        session.advance(s, 40 + f % 7, keys)
+        session.mark(s) -- (a mark while rewinding: the playhead's tick)
+        session.stopRewind(s, keys)
+      end
+      if f % 220 == 0 then session.travel(s, math.max(0, s.state.tick - 77)) end -- 4 trips back
     end
     local data = sandbox("return " .. serialize(recording.export(s.recording, s.state)))
     local summary = require("tests.support.replayer").run(data, { loadLevel = function() return level() end })
     assert_nil(summary.violation)
     assert_nil(summary.desync)
     assert_equal(summary.rewinds, 10)
+    assert_equal(summary.marks, 6)
     assert_true(summary.same)
   end)
 
@@ -93,72 +99,56 @@ context("game.recording", function()
 end)
 
 context("game.session", function()
-  test("a tick: actions to the sim, rewind out of it; the game waits while rewind is held", function()
+  test("the playhead steps the sim once per tick boundary it crosses at the head", function()
     local s = session.new(level(), { seed = 5, w = 6, h = 10 })
     local keys = input.new()
     input.press(keys, "right")
-    local events, rewound, actions = session.tick(s, keys)
-    assert_false(rewound)
-    assert_true(actions.right)
-    assert_equal(s.state.tick, 1)
-    assert_equal(events[1].type, "moved")
-    input.release(keys, "right")
-    input.press(keys, "rewind")
-    events, rewound = session.tick(s, keys)
-    assert_true(rewound)
-    assert_nil(events)
-    assert_equal(s.state.tick, 0) -- back to the start of the level
-    events = session.tick(s, keys) -- still held: no step
-    assert_nil(events)
-    assert_equal(s.state.tick, 0)
-    input.release(keys, "rewind")
-    session.tick(s, keys)
-    assert_equal(s.state.tick, 1)
-    assert_equal(recording.export(s.recording).log, "r ^0 1")
+    local steps = session.advance(s, 2.5, keys)
+    assert_equal(#steps, 2)
+    assert_true(steps[1].actions.right)
+    assert_equal(steps[1].events[1].type, "moved")
+    assert_equal(s.state.tick, 2)
+    assert_equal(s.T, 2.5)
+    assert_equal(#session.advance(s, 0.25, keys), 0)
+    assert_equal(#session.advance(s, 0.25, keys), 1)
+    assert_equal(s.state.tick, 3)
+    assert_equal(recording.export(s.recording).log, "r 2")
   end)
 
-  test("after game over only rewind is accepted, after a win nothing", function()
+  test("slow and fast forward step the right number of ticks; a negative rate plays the past back", function()
     local s = session.new(level(), { seed = 5, w = 6, h = 10 })
+    session.setRate(s, 0.25)
+    for _ = 1, 8 do session.advance(s, 1) end
+    assert_equal(s.state.tick, 2)
+    assert_equal(s.rate, 0.25)
+    session.setRate(s, 3)
+    session.advance(s, 10)
+    assert_equal(s.state.tick, 32)
+    assert_equal(s.T, 32)
+    session.setRate(s, -2)
+    assert_equal(#session.advance(s, 5), 0)
+    assert_equal(s.T, 22)
+    assert_equal(timeline.head(s.timeline), 32) -- nothing forgotten
+    session.setRate(s, 1)
+    assert_equal(#session.advance(s, 10), 0) -- the past plays again up to the head
+    assert_equal(#session.advance(s, 1), 1)
+    assert_equal(s.state.tick, 33)
+  end)
+
+  test("game actions are not accepted while rewinding, after game over or after a win", function()
+    local s = session.new(level(), { seed = 5, w = 6, h = 10 })
+    assert_true(session.accepts(s, "left"))
+    assert_false(session.accepts(s, nil))
+    session.advance(s, 3)
+    assert_true(session.startRewind(s))
+    assert_false(session.accepts(s, "left"))
+    session.stopRewind(s)
     assert_true(session.accepts(s, "left"))
     s.state.phase = "over"
     assert_false(session.accepts(s, "left"))
-    assert_true(session.accepts(s, "rewind"))
+    assert_true(session.canRewind(s))
     s.state.phase = "won"
-    assert_false(session.accepts(s, "rewind"))
-  end)
-end)
-
-context("game.view.drawList", function()
-  test("with no animation: the board cells where they are and the piece", function()
-    local state = sim.new(level(), { seed = 5, w = 4, h = 8 })
-    state.board[4 * 7 + 2] = n(3)
-    local items = view.drawList(state, anim.new(), state.tick, 0, 0)
-    assert_equal(#items, 4)
-    assert_equal(items[1].source, "board")
-    assert_equal(items[1].x, 2); assert_equal(items[1].y, 8); assert_equal(items[1].row, 8)
-    for i = 2, 4 do
-      assert_equal(items[i].source, "piece")
-      assert_equal(items[i].y, state.piece.y + i - 2)
-      assert_false(items[i].blink)
-    end
-  end)
-
-  test("a cleared cell vanishes, a fallen one slides, then both settle", function()
-    local state = sim.new(level(), { seed = 5, w = 4, h = 8 })
-    local a = anim.new()
-    anim.cleared(a, { result = { cleared = { { x = 1, y = 8, before = n(2), after = cell.HOLE } } } }, 0, 30)
-    state.piece = nil
-    local items = view.drawList(state, a, 15, 0, 0)
-    assert_equal(#items, 1)
-    assert_equal(items[1].source, "vanishing")
-    state.board[4 * 7 + 1] = n(5)
-    anim.fell(a, { moves = { { x = 1, from = 6, to = 8, cell = n(5) } } }, 30, 12)
-    items = view.drawList(state, a, 36, 0, 0)
-    assert_equal(#items, 1)
-    assert_equal(items[1].source, "falling")
-    assert_true(items[1].y > 6 and items[1].y < 8)
-    items = view.drawList(state, a, 42, 0, 0)
-    assert_equal(items[1].source, "board")
-    assert_equal(items[1].y, 8)
+    assert_false(session.canRewind(s))
+    assert_false(session.startRewind(s))
   end)
 end)

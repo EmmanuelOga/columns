@@ -42,11 +42,11 @@ local function renderAll(data)
   if data.level.timer then
     renderTimer.render(data.time, K.SINGLE.TIMER)
     renderLevel(data.level, K.SINGLE.LEVEL)
-    if K.SHOW_INFO then renderInfo.render(data.info, K.SINGLE.INFO) end
+    if K.SHOW_INFO then renderInfo.render(data.info, K.SINGLE.INFO, data.light) end
   else
     -- as the timer is not here, we can move things up to fill the space better.
     renderLevel(data.level, K.SINGLE.LEVEL_NO_TIMER)
-    if K.SHOW_INFO then renderInfo.render(data.info, K.SINGLE.INFO_NO_TIMER) end
+    if K.SHOW_INFO then renderInfo.render(data.info, K.SINGLE.INFO_NO_TIMER, data.light) end
   end
 
 end

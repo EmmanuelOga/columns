@@ -1,16 +1,13 @@
--- Draws the board from the core.sim state: the cells (core.cell integers), the falling
--- piece sliding towards its next row, and the presentation animations of game.anim
--- (cleared cells vanishing, fallen cells sliding down). Reads the state, never changes it.
+-- Draws the gems of a game.frame (data.gems: the board, cells falling or sliding, cleared
+-- cells going away, the piece) and the piece's outline. Positions come from the frame; only
+-- the ambient sparkle of the gems (game.render.gems.tweens) has a clock of its own.
 local K = require("game.constants")
 local LG = love.graphics
 local mathx = require("utils.mathx")
 local GT = require("game.render.globalTweens")
 local dashedRectangle = require("utils.love").dashedRectangle
 
-local tweener = require("tweener.base")
-
 local cell  = require("core.cell")
-local view  = require("game.view")
 
 local bgem      = require('game.render.gems.bgem')
 local fixed     = require("game.render.gems.fixed")
@@ -21,11 +18,6 @@ local obstacle  = require("game.render.gems.obstacle")
 local rbombs    = require("game.render.gems.bombs")
 
 local sheet, batch, quads
-
-local blink = tweener('loopforward') do
-  blink.add({now=true}, 1/30)
-  blink.add({now=false}, 1/30)
-end
 
 -- creates the gems sprite sheet, the sprite batch object and the quads.
 local function createSheet()
@@ -90,42 +82,36 @@ local function addGem(c, x0, y0, bx, by, scale)
   end
 end
 
--- state: the core.sim state; a: game.anim; now: state.tick plus alpha, the elapsed part of
--- the next tick (0..1). What is drawn where is game.view.drawList's decision; this only draws
--- that list.
-local function renderBoard(state, a, now, alpha, x0, y0)
+-- data: game.frame's data; (x0, y0): the screen position of the board's top left corner.
+local function renderBoard(data, x0, y0)
   local hidden = K.HIDDEN_LINES
-  local items = view.drawList(state, a, now, alpha, hidden)
+  local items = data.gems
   batch:clear()
 
   -- the gems (the board, fallen cells sliding, cleared cells going away, the piece)
-  local pieceY, blinking, vanishing = nil, false, {}
+  local vanishing = {}
   for _, it in ipairs(items) do
     local src = it.source
     if src == "vanishing" or src == "flash" then vanishing[#vanishing + 1] = it end
-    if src == "piece" then
-      blinking = it.blink
-      if it.slot == 1 then pieceY = it.y end
-    end
-    if not it.hidden and src ~= "flash" and (src ~= "piece" or not it.blink or blink.get().now) then
+    if not it.hidden and src ~= "flash" and (src ~= "piece" or not it.blink or it.blinkOn) then
       addGem(it.cell, x0, y0, it.x, it.y - hidden, src == "vanishing" and it.scale or nil)
     end
   end
-  local piece = state.piece
-  local showPiece = pieceY and (not blinking or blink.get().now)
+  local piece = data.piece
+  local showPiece = piece and (not piece.blink or piece.blinkOn)
 
   if showPiece then
     LG.setBlendMode("alpha")
     LG.setLineWidth(2); LG.setLineStyle("smooth")
 
-    if blinking then
+    if piece.blink then
       LG.setColor(GT.red(), 0, 0, 1)
     else
       LG.setColor(love.math.colorFromBytes(128, 128, 128, 255))
     end
 
     dashedRectangle((piece.x - 1) * K.GEM_SIZE + x0,
-                    (pieceY - 1 - hidden) * K.GEM_SIZE + y0, K.GEM_SIZE, K.COLUMN_HEIGHT * K.GEM_SIZE,
+                    (piece.y - 1 - hidden) * K.GEM_SIZE + y0, K.GEM_SIZE, K.COLUMN_HEIGHT * K.GEM_SIZE,
                     GT.dash, GT.dashPhase())
   end
 
@@ -144,14 +130,14 @@ local function renderBoard(state, a, now, alpha, x0, y0)
     end
   end
   for _, v in ipairs(vanishing) do
-    if not v.hidden then bgem(v.cell, x0, y0, v.x, v.y - hidden, true, true) end
+    if not v.hidden then bgem(v.cell, x0, y0, v.x, v.y - hidden, true, true, v.highlight) end
   end
 
-  rbombs(vanishing, state.board.w, state.board.h, x0, y0)
+  rbombs(vanishing, K.BOARD_WIDTH, K.BOARD_HEIGHT, x0, y0)
 end
 
 return {
-  update = blink.update,
+  update = function() end,
   createSheet = createSheet,
   render = renderBoard
 }
