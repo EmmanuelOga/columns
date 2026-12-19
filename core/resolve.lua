@@ -29,7 +29,11 @@
 -- }
 --
 -- The caller (core.sim) applies gravity and calls round again until it returns nil.
-
+--
+-- As implemented: every marked bomb fires, including a persistent gem that only loses a
+-- stay (it keeps its bomb and will fire again the next time it is marked). Each pass of
+-- step 3 fires all marked bombs; cells it marks fire from the next pass on. cleared is in
+-- board order.
 
 local cell  = require("core.cell")
 local board = require("core.board")

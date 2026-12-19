@@ -22,9 +22,10 @@
 --     Built-in characters: "." hole, "1".."6" normal gem of that colour, "F"/"f" wall,
 --     "O"/"o" obstacle. legend (optional) maps one character to a cell and wins over the
 --     built-ins. Any other character is an error (the old parser silently made a hole).
+--     As implemented, anything but whitespace outside the "|...|" rows, and empty rows, are
+--     errors too.
 --   board.format(b)             -> multi-line string for diagnostics, one "|...|" row per
 --     line, using the built-in characters and "?" for anything they cannot express.
-
 
 local cell = require("core.cell")
 

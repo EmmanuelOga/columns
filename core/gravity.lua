@@ -11,7 +11,6 @@
 -- moves = { { x = x, from = y0, to = y1, cell = c }, ... } for every cell that changed row
 -- (to > from always), in unspecified order; {} when nothing moved.
 
-
 local cell  = require("core.cell")
 local board = require("core.board")
 

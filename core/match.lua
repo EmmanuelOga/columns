@@ -23,7 +23,6 @@
 -- matched is the union of the cells of all counted runs, count its size.
 -- The order of runs is unspecified. When nothing matches: runs = {}, matched = {}, count = 0.
 
-
 local cell  = require("core.cell")
 local board = require("core.board")
 

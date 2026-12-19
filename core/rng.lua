@@ -9,9 +9,10 @@
 --   rng.float(seed)    -> seed', x        with 0 <= x < 1, x = (seed' - 1) / 2147483646
 --   rng.int(seed, n)   -> seed', k        with k an integer in 1..n
 --
+-- As implemented, rng.seed floors n and takes it modulo 2147483647; a result of 0 becomes 1.
+--
 -- The simulation keeps the seed in its state (state.seed), which is what makes rewind and
 -- replay exact. Nothing in core/ may call math.random.
-
 
 local rng = {}
 

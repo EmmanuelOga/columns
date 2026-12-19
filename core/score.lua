@@ -21,7 +21,6 @@
 -- All functions mutate and return s. Play time and keys pressed are presentation concerns
 -- and are not kept here.
 
-
 local score = {}
 
 function score.new()

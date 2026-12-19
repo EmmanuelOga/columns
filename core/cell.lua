@@ -47,7 +47,9 @@
 --   cell.describe(c)  -> human readable string, e.g. "normal(color=2,stays=2,bomb=lr,pinned,selected)"
 --
 -- Invalid input (colour out of range, unknown bomb letter, stays < 1 ...) raises an error.
-
+-- As implemented, that includes an unknown key in cell.normal's table, a non-boolean pinned
+-- or selected, and withStays / withBomb on anything but a normal gem. describe leaves out
+-- stays when it is 1 and bomb when it is "". stays has no upper bound.
 
 local cell = {}
 
