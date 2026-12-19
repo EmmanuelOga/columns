@@ -100,6 +100,10 @@ run = "tsc tests/e2e/*_test.lua"
 description = "Fuzz the game headless (plain Lua): mise run fuzz -- --seconds 600 --seed 7 --level 5 --verbose"
 run = "lua tools/fuzz.lua"
 
+[tasks.levelstats]
+description = "Level audit statistics headless (plain Lua): mise run levelstats -- --level 5 --games 40 --jobs 6 [--player planner] [--solve] [--checks] (see tools/levelstats.lua, docs/level-audit.md)"
+run = "lua tools/levelstats.lua"
+
 [tasks.replay]
 description = "Replay a game recording headless with all checks: mise run replay -- <file> [--from T --to T] [--verify]"
 run = "lua tools/replay.lua"
