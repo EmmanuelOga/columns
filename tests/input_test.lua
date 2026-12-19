@@ -101,6 +101,22 @@ context("game.input", function()
     assert_equal(firing(keys, "hardDrop", 30), "")
   end)
 
+  test("rewind acts once per press and repeats while held after its own delay", function()
+    input.press(keys, "rewind")
+    assert_true(input.held(keys, "rewind"))
+    local d, r = input.REPEAT_DELAYS.rewind, input.REPEAT_RATE.rewind
+    assert_greater_than(d, input.REPEAT_DELAY)
+    local want = { 1 }
+    for t = d + 1, 60, r do want[#want + 1] = t end
+    assert_equal(firing(keys, "rewind", 60), table.concat(want, ","))
+    input.release(keys, "rewind")
+    assert_false(input.held(keys, "rewind"))
+    assert_equal(firing(keys, "rewind", 60), "")
+
+    input.press(keys, "rewind"); input.release(keys, "rewind")
+    assert_equal(firing(keys, "rewind", 60), "1")
+  end)
+
   test("rejects unknown actions", function()
     assert_error(function() input.press(keys, "jump") end)
   end)
