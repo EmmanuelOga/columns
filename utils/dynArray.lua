@@ -20,20 +20,24 @@ local dynArrayMeta = {
 -- local a = dynArray(0, {from=1, to=10}, {from=1, to=10})
 -- print(a[1][1]) --> 10. All elements from [1][1] to [10][10] got initialized to 1.
 --
+-- sets array[i1][i2]...[in] = initial for every index in the given ranges;
+-- the inner arrays are created by __index on first access.
+local function fill(array, initial, ranges, depth)
+  local range = ranges[depth]
+  for i = range.from, range.to do
+    if depth == #ranges then
+      array[i] = initial
+    else
+      fill(array[i], initial, ranges, depth + 1)
+    end
+  end
+end
+
 dynArray = function(initial, ...)
   local array = setmetatable({}, dynArrayMeta)
 
   if initial and select('#', ...) > 0 then
-    -- metaprogramming at its best... I'm sure there must be a better way.
-    local args, init = {...}, "local array, initial = ...\n"
-    for i, v in ipairs(args) do
-      init = init .. string.rep('  ', i - 1) .. 'for i' .. i .. ' = ' .. v.from .. ', ' .. v.to .. ' do\n'
-    end
-    init = init .. string.rep('  ', #args) .. 'array'
-    for i, v in ipairs(args) do init = init .. '[i' .. i .. ']' end
-    init = init .. ' = initial\n'
-    for i = #args, 1, -1 do init = init .. string.rep('  ', i - 1) .. 'end\n' end
-    assert(loadstring(init), "Error in the dynArray initializer code (check your arguments):\n" .. init)(array, initial)
+    fill(array, initial, {...}, 1)
   end
 
   return array
