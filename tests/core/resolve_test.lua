@@ -83,12 +83,14 @@ context("core.resolve", function()
 
     test("skip selected gems", function()
       local s = cell.normal{ color = 2, selected = true }
+      -- NOTE(impl): was "| 2 s 2 |", which is a run of three (selected gems match), so the
+      -- run cleared s; a hole now breaks the run so only the burn gem acts.
       round([[
-        | B . . |
-        | 2 s 2 |
+        | B . . . |
+        | 2 s . 2 |
       ]], [[
-        | . . . |
-        | . s . |
+        | . . . . |
+        | . s . . |
       ]], { s = s })
     end)
 

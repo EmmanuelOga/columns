@@ -30,4 +30,97 @@
 --
 -- The caller (core.sim) applies gravity and calls round again until it returns nil.
 
-error("core.resolve: not implemented yet (see the contract above and tests/core)")
+
+local cell  = require("core.cell")
+local board = require("core.board")
+local match = require("core.match")
+
+local resolve = {}
+
+local BOMB_STEPS = {
+  u = { 0, -1 }, d = { 0, 1 }, l = { -1, 0 }, r = { 1, 0 },
+  ["1"] = { -1, -1 }, ["2"] = { 1, -1 }, ["3"] = { -1, 1 }, ["4"] = { 1, 1 },
+}
+
+-- the cells a burn gem at (x, y) targets, as a predicate; nil when it targets nothing.
+local function burnTarget(b, x, y)
+  local below = board.get(b, x, y + 1)
+  local kind = below and cell.kind(below)
+  if kind == "wild" or kind == "obstacle" then
+    return function(c) return cell.kind(c) == kind end
+  elseif kind == "normal" then
+    local color = cell.color(below)
+    return function(c) return cell.kind(c) == "normal" and cell.color(c) == color end
+  end
+  return nil
+end
+
+-- the indices a bomb at (x, y) with directions dirs marks.
+local function bombTargets(b, x, y, dirs, out)
+  for i = 1, #dirs do
+    local step = BOMB_STEPS[string.sub(dirs, i, i)]
+    local cx, cy = x + step[1], y + step[2]
+    while board.index(b, cx, cy) do
+      if cell.matchable(board.get(b, cx, cy)) then out[#out + 1] = board.index(b, cx, cy) end
+      cx, cy = cx + step[1], cy + step[2]
+    end
+  end
+end
+
+function resolve.round(b, mins)
+  local size = b.w * b.h
+  local cause = {} -- index -> "run" | "burn" | "bomb"
+
+  -- 1. runs
+  local found = match.find(b, mins)
+  for i in pairs(found.matched) do cause[i] = "run" end
+
+  -- 2. burn gems
+  local burns = 0
+  for i = 1, size do
+    if cell.kind(b[i]) == "burn" then
+      burns = burns + 1
+      cause[i] = cause[i] or "burn"
+      local x, y = (i - 1) % b.w + 1, math.floor((i - 1) / b.w) + 1
+      local target = burnTarget(b, x, y)
+      if target then
+        for j = 1, size do
+          if target(b[j]) and not cell.selected(b[j]) then cause[j] = cause[j] or "burn" end
+        end
+      end
+    end
+  end
+
+  -- 3. bombs: every pass fires every marked bomb; marks found in a pass apply after it.
+  local chains = 0
+  repeat
+    local targets = {}
+    for i = 1, size do
+      if cause[i] and cell.bomb(b[i]) ~= "" then
+        bombTargets(b, (i - 1) % b.w + 1, math.floor((i - 1) / b.w) + 1, cell.bomb(b[i]), targets)
+      end
+    end
+    local marked = false
+    for _, j in ipairs(targets) do
+      if not cause[j] then cause[j] = "bomb"; marked = true end
+    end
+    if marked then chains = chains + 1 end
+  until not marked
+
+  -- 4. apply, in board order
+  local cleared = {}
+  for i = 1, size do
+    if cause[i] then
+      local before = b[i]
+      local after = cell.HOLE
+      if cell.stays(before) > 1 then after = cell.withStays(before, cell.stays(before) - 1) end
+      b[i] = after
+      cleared[#cleared + 1] = { x = (i - 1) % b.w + 1, y = math.floor((i - 1) / b.w) + 1,
+                                before = before, after = after, cause = cause[i] }
+    end
+  end
+  if #cleared == 0 then return nil end
+  return { runs = found.runs, burns = burns, chains = chains, cleared = cleared }
+end
+
+return resolve
