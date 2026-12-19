@@ -51,11 +51,28 @@ function smoke.install(game)
   love.mouse.getY = function() return -100 end
   love.mouse.getPosition = function() return -100, -100 end
 
-  -- ignore real input; only the timeline below presses keys.
-  local realKeypressed, synthetic = love.keypressed, false
+  -- ignore real input; only the timeline below presses and releases keys.
+  local realKeypressed, realKeyreleased, synthetic = love.keypressed, love.keyreleased, false
   function love.keypressed(key, ...)
     if synthetic then return realKeypressed(key, ...) end
     log("ignored real key %s", tostring(key))
+  end
+  function love.keyreleased(key, ...)
+    if synthetic then return realKeyreleased(key, ...) end
+  end
+
+  -- count the events of every sim.step the game makes (the game calls it through the
+  -- module table, so wrapping it here sees them all).
+  local sim = require("core.sim")
+  local seen, onEvent = {}, nil
+  local step = sim.step
+  sim.step = function(state, actions)
+    local events = step(state, actions)
+    for _, e in ipairs(events) do
+      seen[e.type] = (seen[e.type] or 0) + 1
+      if onEvent then onEvent(e) end
+    end
+    return events
   end
   love.mousepressed = function() log("ignored real mouse click") end
 
@@ -72,22 +89,33 @@ function smoke.install(game)
   end
 
   ------------------------------------------------------------------------------
-  -- timeline helpers. Each step is {time, label, fn}.
+  -- timeline helpers. Each step is {delay, label, fn}: fn runs delay seconds after the
+  -- previous step finished. A step whose fn returns a function waits: that function is
+  -- called every frame with dt until it returns true (or the step's timeout passes).
 
-  local plan, t, shots = {}, 0, {}
-  local function at(dt, label, fn) t = t + dt; plan[#plan + 1] = {t, label, fn} end
+  local plan, total, shots, later = {}, 0, {}, {}
+  local function at(dt, label, fn) total = total + dt; plan[#plan + 1] = {dt, label, fn} end
 
+  local function sendKey(k, down)
+    synthetic = true
+    if down then love.keypressed(k, k, false) else love.keyreleased(k, k) end
+    synthetic = false
+  end
+
+  -- press and release in the same frame: the press must still act on the next tick.
   local function key(k)
-    return "key " .. k, function()
-      synthetic = true
-      love.keypressed(k, k, false)
-      synthetic = false
-    end
+    return "key " .. k, function() sendKey(k, true); sendKey(k, false) end
+  end
+  local function keyDown(k) return "key down " .. k, function() sendKey(k, true) end end
+  local function keyUp(k) return "key up " .. k, function() sendKey(k, false) end end
+
+  local function capture(name)
+    shots[#shots + 1] = name .. ".png"
+    love.graphics.captureScreenshot(name .. ".png")
   end
 
   local function shot(name)
-    shots[#shots + 1] = name .. ".png"
-    return "screenshot " .. name .. ".png", function() love.graphics.captureScreenshot(name .. ".png") end
+    return "screenshot " .. name .. ".png", function() capture(name) end
   end
 
   local function go(label, makeState)
@@ -101,6 +129,41 @@ function smoke.install(game)
     return go("level " .. tostring(n), function()
       current = require('game.single')(n)
       return current
+    end)
+  end
+
+  local function waitFor(label, timeout, predicate)
+    return label, function()
+      local waited = 0
+      return function(dt)
+        waited = waited + dt
+        if predicate() then return true end
+        if waited > timeout then error("smoke: timed out (" .. timeout .. "s) waiting for: " .. label) end
+      end
+    end
+  end
+
+  -- plays the current game with the keys a player would use: for each piece, moves it to the
+  -- next column of cols and hard drops it, one key per sim tick, only while a piece falls.
+  local function play(label, drops, cols, timeout)
+    local done, lastTick, lastX = 0, nil, nil
+    return waitFor(label, timeout, function()
+      local K = require("game.constants")
+      local state = current.getState()
+      if done >= drops or state.phase == "over" or state.phase == "won" then return true end
+      if game.getState() ~= current or state.phase ~= "falling" or state.tick == lastTick then return false end
+      lastTick = state.tick
+      local target = cols[done % #cols + 1]
+      local x = state.piece.x
+      if x == target or x == lastX then -- there, or blocked
+        sendKey(K.KEYS_SINGLE.DROP, true); sendKey(K.KEYS_SINGLE.DROP, false)
+        done, lastX = done + 1, nil
+      else
+        local k = target < x and K.KEYS_SINGLE.LEFT or K.KEYS_SINGLE.RIGHT
+        sendKey(k, true); sendKey(k, false)
+        lastX = x
+      end
+      return false
     end)
   end
 
@@ -153,7 +216,63 @@ function smoke.install(game)
   at(0.3, key("escape"))
   at(0.8, shot("10-back-in-game"))
 
-  -- levels (12 and 15 have pinned blocks).
+  -- level 1 played with scripted keys (fixed seed): pieces lock, gems clear and fall.
+  -- The first clear is photographed while its gems vanish and after it.
+  at(0.2, single(1))
+  at(0.1, "watch for the first clear", function()
+    local done = false
+    onEvent = function(e)
+      if e.type == "cleared" and not done then
+        done = true
+        log("first clear: %d cells", #e.result.cleared)
+        later[#later + 1] = { 0.25, function() capture("12-level01-clearing") end }
+        later[#later + 1] = { 1.5, function() capture("13-level01-after-clear") end }
+      end
+    end
+  end)
+  at(0.3, keyDown("left")) -- held: auto repeat walks the piece to the wall
+  at(0.5, keyUp("left"))
+  at(0.1, play("level 1: 12 pieces", 12, { 1, 2, 3, 1, 2, 3 }, 30))
+  at(0.1, waitFor("level 1: the clears are over", 10, function()
+    return current.getState().phase == "falling"
+  end))
+  at(1.8, shot("14-level01-play"))
+  at(0.1, "check the clear was photographed", function()
+    onEvent = nil
+    if (seen.cleared or 0) == 0 then error("smoke: no 'cleared' event while playing level 1") end
+  end)
+
+  -- pause during play: the stats must be there.
+  at(0.2, key("escape"))
+  at(0.8, shot("15-pause-stats"))
+  at(0.1, "check the pause stats", function()
+    local rows, found = current.scores.stats(), {}
+    for _, row in ipairs(rows) do if row[1] == "data" then found[row[2]] = row[3] end end
+    log("pause stats: Level Play Time=%s Level Matches=%s Total Matches=%s TOTAL SCORE=%s Keys=%s",
+      tostring(found["Level Play Time"]), tostring(found["Level Matches"]), tostring(found["Total Matches"]),
+      tostring(found["TOTAL SCORE"]), tostring(found["Keys Pressed"]))
+    if not (found["Level Matches"] and found["Level Matches"] > 0) then error("smoke: pause stats show no matches") end
+    if found["Level Play Time"] == "00:00" then error("smoke: pause stats show no play time") end
+    if not (found["TOTAL SCORE"] and found["TOTAL SCORE"] > 0) then error("smoke: pause stats show no score") end
+  end)
+  at(0.2, key("escape")) -- back to the game
+  at(0.5, "check the game is back", function()
+    if game.getState() ~= current then error("smoke: escape in the pause menu did not return to the game") end
+  end)
+
+  -- a timer level: the countdown moves.
+  at(0.2, single(4))
+  at(0.5, shot("16-level04-timer"))
+  local countdownBefore
+  at(0.1, "read the countdown", function() countdownBefore = current.getState().countdown end)
+  at(3.0, shot("17-level04-timer-later"))
+  at(0.1, "check the countdown moved", function()
+    local state = current.getState()
+    log("countdown %s -> %s (of %d)", tostring(countdownBefore), tostring(state.countdown), state.config.countdownStart)
+    if state.countdown >= countdownBefore then error("smoke: the countdown did not move") end
+  end)
+
+  -- levels (12 and 15 have pinned blocks and selected gems, 5 arrows).
   for _, n in ipairs{2, 3, 5, 8, 11, 12, 13, 15} do
     at(0.2, single(n))
     at(0.4, key("space"))
@@ -161,7 +280,10 @@ function smoke.install(game)
     at(1.0, shot(string.format("11-level-%02d", n)))
   end
 
-  at(0.2, go("game over", function() return require('game.menus.gameOver')(current) end))
+  -- a real game over: pile every piece in the middle column.
+  at(0.2, single(1))
+  at(0.1, play("level 1: pile up to game over", 40, { 5 }, 30))
+  at(0.1, waitFor("game over screen", 15, function() return game.getState() ~= current end))
   at(1.0, shot("20-gameover"))
   at(0.2, single(1))
   at(0.2, go("next level", function() return require('game.menus.next')(current) end))
@@ -190,12 +312,19 @@ function smoke.install(game)
   at(0.2, go("credits", function() return require('game.intros.credits')(require('game.menus.main')()) end))
   at(2.5, shot("29-credits"))
 
-  at(0.5, "check screenshots and quit", function()
+  at(0.5, "check screenshots and events, then quit", function()
     local missing = {}
     for _, name in ipairs(shots) do
       if not love.filesystem.getInfo(name, "file") then missing[#missing + 1] = name end
     end
     if #missing > 0 then error("screenshots not written: " .. table.concat(missing, ", ")) end
+    local counts = {}
+    for k, v in pairs(seen) do counts[#counts + 1] = k .. "=" .. v end
+    table.sort(counts)
+    log("events: %s", table.concat(counts, " "))
+    for _, needed in ipairs{ "cleared", "fell", "locked", "over" } do
+      if (seen[needed] or 0) == 0 then error("smoke: no '" .. needed .. "' event during the tour") end
+    end
     log("OK: %d steps, %d screenshots in %s", #plan, #shots, love.filesystem.getSaveDirectory())
     love.event.quit(0)
   end)
@@ -203,19 +332,31 @@ function smoke.install(game)
   ------------------------------------------------------------------------------
   -- run the plan from love.update.
 
-  local clock, index, update = 0, 1, love.update
+  local since, index, waiter, update = 0, 1, nil, love.update
+  local clock = 0
   function love.update(dt)
     update(dt)
     clock = clock + dt
-    while plan[index] and clock >= plan[index][1] do
+    for i = #later, 1, -1 do
+      later[i][1] = later[i][1] - dt
+      if later[i][1] <= 0 then local fn = table.remove(later, i)[2]; fn() end
+    end
+    if waiter then
+      if not waiter(dt) then return end
+      waiter, since = nil, 0
+    end
+    since = since + dt
+    while plan[index] and since >= plan[index][1] do
       local step = plan[index]
       index = index + 1
+      since = since - step[1]
       log("%6.2fs  %s", clock, step[2])
-      step[3]()
+      local w = step[3]()
+      if type(w) == "function" then waiter = w; return end
     end
   end
 
-  log("enabled: %d steps over %.1fs, save directory %s", #plan, t, love.filesystem.getSaveDirectory())
+  log("enabled: %d steps over at least %.1fs, save directory %s", #plan, total, love.filesystem.getSaveDirectory())
 end
 
 return smoke

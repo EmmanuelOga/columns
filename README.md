@@ -28,6 +28,9 @@ Dev tools (Lua 5.1, luacheck, telescope) are pinned with mise in mise.toml:
 The smoke test (tools/smoke.lua) runs the real game with COLUMNS_SMOKE=1: it
 plays through every screen on a fixed timeline with audio muted and real input
 ignored, takes screenshots, and exits 0 on success or 1 with a traceback on any
-Lua error. It uses its own save directory, so your settings are not touched;
+Lua error. Games use a fixed seed in smoke mode; level 1 is played with scripted
+key presses until gems clear and fall, and the run fails if the sim reported no
+'cleared', 'fell', 'locked' or 'over' event, if the pause screen shows no stats,
+or if the countdown of a timer level does not move. It uses its own save directory, so your settings are not touched;
 the screenshots land there, on macOS in
 ~/Library/Application Support/LOVE/lovely-columns-smoke.
