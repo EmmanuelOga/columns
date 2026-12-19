@@ -264,7 +264,7 @@ local function eachTick(c, from, to, fn)
 end
 
 -- the drawn offset of the piece that spawned at tick from, at time T, from its moves up to n.
-local function pieceOffset(c, from, n, T)
+local function pieceOffset(c, from, n, T, noFloor)
   local ox, oy = 0, 0
   local lo = max(from + 1, n - c.maxMove)
   local elbows, xElbows, lands
@@ -287,7 +287,7 @@ local function pieceOffset(c, from, n, T)
   end)
   eachTick(c, lo, n, function(k, recs)
     for _, r in ipairs(recs) do
-      if r.t == "move" then
+      if r.t == "move" and not (noFloor and r.cause == "floor") then
         local p = (T - k) / r.dur
         if p < 1 then
           if r.dx ~= 0 then
@@ -304,12 +304,13 @@ local function pieceOffset(c, from, n, T)
             local q = clamp01(p)
             if r.xElbow then q = clamp01((p - 0.5) * 2) end
             local rem = 1 - EASE[r.ease](q)
+            -- (the floor's push is the board's rise: it is never cut short)
             if elbows and r.dy > 0 then
               for _, e in ipairs(elbows) do
                 if e.k >= k then rem = rem * (1 - EASE.outQuad(clamp01((T - e.k) / (e.dur / 2)))) end
               end
             end
-            if lands then
+            if lands and r.cause ~= "floor" then
               for _, L in ipairs(lands) do
                 if L.k > k then rem = rem * (1 - clamp01((T - L.k) / MOTION.LAND)) end
               end
@@ -502,7 +503,12 @@ local function fillTick(c, tl, k)
     if r.t == "lock" then
       local piece = timeline.pieceAt(tl, k - 1)
       local spawned = timeline.spawnTick(tl, piece)
-      local ox, oy = pieceOffset(c, spawned, k, k)
+      -- (without the floor's push: the locked gems go on rising with the board, see riseOffset)
+      local ox, oy = pieceOffset(c, spawned, k, k, true)
+      r.pushedBy = {}
+      eachTick(c, max(spawned + 1, k - MOTION.FLOOR + 1), k, function(mk, mrecs)
+        for _, m in ipairs(mrecs) do if m.t == "move" and m.cause == "floor" then r.pushedBy[mk] = true end end
+      end)
       local dyHard = 0
       if r.hard then
         for _, m in ipairs(recs) do if m.t == "move" and m.cause == "hard" then dyHard = m.dy end end
@@ -519,6 +525,15 @@ local function fillTick(c, tl, k)
       local span, most = r.h1 + r.hd, max(1, cfg.clearTicks)
       if span > most then r.h1, r.hd = r.h1 * most / span, r.hd * most / span end
       r.k0, r.span = k, r.h1 + r.hd
+      -- a lock still sliding sideways next to this column: this one's drop waits for it (the
+      -- gems would cross its corner)
+      eachTick(c, k - MOTION.SIDE - MOTION.HARD - MOTION.HANDOFF, k - 1, function(_, lrecs)
+        for _, L in ipairs(lrecs) do
+          if L.t == "lock" and L.h1 and L.h1 > 0 and math.abs(L.x - r.x) <= 1 and k < L.k0 + L.h1 then
+            r.k0 = max(r.k0, L.k0 + L.h1)
+          end
+        end
+      end)
       local before = c.ev[spawned]
       for _, L in ipairs(before or EMPTY) do
         if L.t == "lock" and L ~= r and k - L.k0 < L.span then
@@ -656,7 +671,7 @@ function frame.at(c, tl, T, o)
           for key in pairs(S) do if key > b.w then S2[key - b.w] = true end end
           S = S2
           fresh[ri] = S
-        elseif q.t == "lock" then
+        elseif q.t == "lock" and not (q.pushedBy and q.pushedBy[r.k]) then
           for i = 0, 2 do S[(q.y + i - 1) * b.w + q.x] = true end
         elseif q.t == "clear" then
           for i, e in ipairs(q.cells) do

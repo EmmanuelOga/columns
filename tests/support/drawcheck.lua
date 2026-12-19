@@ -91,6 +91,7 @@ function drawcheck.check(d, state, data, T)
   -- what runs now, from the records of ticks <= n
   local vanish, slides = {}, {}
   local rising, handing, anyRun = false, false, false
+  local rises = 0 -- the floor rises still sliding (each lifts what was there by up to a row)
   local overlapping = {} -- cells of a lock whose piece overlapped the board: they may overlap
   local lastMove, lastSpawn = -math.huge, 0
   local longest = math.max(cfg.fallTicks, cfg.clearTicks, cfg.settleTicks, M.FLOOR, M.SIDE, M.SOFT, M.HARD, M.HANDOFF, M.LAND)
@@ -105,7 +106,7 @@ function drawcheck.check(d, state, data, T)
       elseif r.kind == "fell" and age < cfg.settleTicks then
         for _, m in ipairs(r.moves) do slides[m.x .. ":" .. m.to] = m end
         anyRun = true
-      elseif r.kind == "rise" and age < M.FLOOR then rising, anyRun = true, true
+      elseif r.kind == "rise" and age < M.FLOOR then rising, anyRun, rises = true, true, rises + 1
       elseif r.kind == "lock" and age < M.HARD + M.HANDOFF then
         handing, anyRun = true, true
         if r.overlapped then
@@ -127,7 +128,7 @@ function drawcheck.check(d, state, data, T)
       if src == "falling" then
         local m = slides[key]
         if not m then return "drawn falling gem with no running fall behind it: " .. where(it) end
-        local low = m.to + (rising and 1 or 0) + EPS
+        local low = m.to + rises + EPS
         if not (it.y >= m.from - EPS and it.y <= low) then
           return fmt("falling gem drawn at %.3f, outside its fall %d -> %d: %s", it.y, m.from, m.to, where(it))
         end
@@ -136,9 +137,9 @@ function drawcheck.check(d, state, data, T)
         local dx, dy = it.x - col, it.y - y
         if slides[key] then return "a gem that is still falling is drawn as resting: " .. where(it) end
         if handing then
-          if math.abs(dx) > 2 or dy < -b.h or dy > 1 + EPS then return "board gem drawn far from its cell: " .. where(it) end
+          if math.abs(dx) > 2 or dy < -b.h or dy > math.max(1, rises) + EPS then return "board gem drawn far from its cell: " .. where(it) end
         elseif rising then
-          if dx ~= 0 or dy < -EPS or dy > 1 + EPS then return "board gem drawn off its row while the floor rises: " .. where(it) end
+          if dx ~= 0 or dy < -EPS or dy > rises + EPS then return "board gem drawn off its row while the floor rises: " .. where(it) end
         elseif dx ~= 0 or dy ~= 0 then
           return "board gem drawn off its cell (" .. key .. "): " .. where(it)
         end
@@ -168,7 +169,7 @@ function drawcheck.check(d, state, data, T)
         local dx, dy = it.x - c.x, it.y - c.y
         local ok
         if exact then ok = dx == 0 and dy == 0
-        else ok = math.abs(dx) <= (handing and 2 or 0) + EPS and dy <= (rising and 1 or 0) + EPS and -dy <= (handing and b.h or 0) + EPS end
+        else ok = math.abs(dx) <= (handing and 2 or 0) + EPS and dy <= rises + EPS and -dy <= (handing and b.h or 0) + EPS end
         local dist = math.abs(dx) + math.abs(dy)
         if ok and (not best or dist < bestD) then best, bestD = c, dist end
       end
@@ -254,7 +255,7 @@ function drawcheck.check(d, state, data, T)
 
   -- nothing overlaps, nothing below the floor
   for _, it in ipairs(solid) do
-    if it.y > b.h + (rising and 1 or 0) + EPS then return "gem drawn below the floor: " .. where(it) end
+    if it.y > b.h + rises + EPS then return "gem drawn below the floor: " .. where(it) end
   end
   table.sort(solid, function(a, c) if a.x ~= c.x then return a.x < c.x end return a.y < c.y end)
   for i = 1, #solid do

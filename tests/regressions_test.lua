@@ -87,3 +87,42 @@ context("fuzzer regressions", function()
     assert_nil(result.failure and result.failure.message)
   end)
 end)
+
+-- game.frame: the drawing of the rewind branch (defects the fuzzer found in what is drawn).
+context("fuzzer regressions: game.frame", function()
+  local levels = require("tests.support.levels")
+
+  -- Symptom: a piece moved sideways and hard dropped at once, and the next piece dropped right
+  -- after it: the second piece's gems fell through the corner of the first one's while those
+  -- were still sliding sideways. The later drop now waits for the sideways slide next to it.
+  test("a drop waits for the sideways slide of the lock next to it (seed 37, game 3)", function()
+    local result = harness.run{ level = levels.load(7), opts = { h = 21, seed = 1716328641, w = 9 }, checkSeed = 1716328641,
+      input = harness.decode("+w 2 -w +s 21 +w -w +h 3 +r 1 +h") }
+    assert_nil(result.failure and result.failure.message)
+  end)
+
+  -- Symptom: two floor rises less than FLOOR ticks apart lift the board by up to two rows at
+  -- once; the drawing check allowed one.
+  test("two floor rises in a row (seed 53, game 5)", function()
+    local spec = { config = { clearTicks = 30, countdownStart = 60, fallTicks = 45, lockTicks = 42, settleTicks = 12, softLockTicks = 1 },
+      countDownSpeed = 15, h = 3, matchesNeeded = 100, mins = { downDiag = 4, horz = 2, upDiag = 3, vert = 3 },
+      objective = "matches", odds = { bomb = 5, burn = 15, colors = 6, obstacle = 30, stays = 15, wild = 4 }, timer = true, w = 2 }
+    local result = harness.run{ level = synth.build(spec), opts = synth.opts(spec, 1297255534), checkSeed = 1297255534,
+      input = harness.decode("8") }
+    assert_nil(result.failure and result.failure.message)
+  end)
+
+  -- Symptom: a piece pushed up by the floor locked while the rise still slid: its gems finished
+  -- the push as a hand-off (faster) and were drawn into the wall below. They now rise with the
+  -- board.
+  test("a piece locked while the floor still rises goes on rising with the board (seed 11, game 1)", function()
+    local spec = { config = { clearTicks = 7, countdownStart = 300, fallTicks = 10, lockTicks = 42, settleTicks = 12, softLockTicks = 1 },
+      countDownSpeed = 5, h = 6, matchesNeeded = 10, mins = { downDiag = 3, horz = 3, upDiag = 4, vert = 4 },
+      objective = "matches", odds = { bomb = 12, burn = 0, colors = 6, obstacle = 0, stays = 15, wild = 0 }, timer = true, w = 7 }
+    spec.map = "| . . . . . . . |\n| . . . . . . . |\n| . . . . . . . |\n| . . . . . . . |\n| . . . . . . . |\n| 2 . . W F W W |"
+    spec.legendSource = "{ W = cell.wild(), B = cell.burn() }"
+    local result = harness.run{ level = synth.build(spec), opts = synth.opts(spec, 925803771), checkSeed = 925803771,
+      input = harness.decode("23 +l 54") }
+    assert_nil(result.failure and result.failure.message)
+  end)
+end)
