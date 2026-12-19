@@ -17,6 +17,10 @@ Please inspect the LICENSE file for license information.
 require 'coreExt'
 --require 'utils.tracer'
 
+-- the window may not get the exact size we asked for (e.g. desktop fullscreen),
+-- and all the layout is derived from these two.
+SCREEN_WIDTH, SCREEN_HEIGHT = love.graphics.getDimensions()
+
 local LG = love.graphics
 local transition = require("utils.transition")
 local konami = require('game.konami')
@@ -51,10 +55,10 @@ end
 
 -- specialized callbacks which do other things appart from the stuff that
 -- happens in the current state
-function love.keypressed(key, unicode)
+function love.keypressed(key, scancode, isrepeat)
   if konami(key) then state = transition(state, require('game.intros.konami')(state)) end
   if key == "n" then rthunder.trigger() end
-  if state.keypressed then state = transition(state, state.keypressed(key, unicode)) end
+  if state.keypressed then state = transition(state, state.keypressed(key, scancode, isrepeat)) end
 end
 
 function love.update(dt)
@@ -68,7 +72,7 @@ function love.draw()
   -- background is drawn in all states. If it is disabled draw a solid color.
   if K.BACKGROUND_CELL_SIZE ~= 0 then chunky.render() else
     LG.setBlendMode("alpha")
-    LG.setColor(0, 32, 0)
+    LG.setColor(0, 32/255, 0)
     LG.rectangle('fill', 0, 0, SCREEN_WIDTH, SCREEN_HEIGHT)
   end
 
@@ -77,7 +81,7 @@ function love.draw()
   if K.SHOW_FPS then
     LG.setFont(K.DEFAULT_FONT)
     LG.setBlendMode("alpha")
-    LG.setColor(255, 255, 255)
+    LG.setColor(1, 1, 1)
     LG.print(love.timer.getFPS() .. " FPS", 0, 0)
   end
 end

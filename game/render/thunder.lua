@@ -9,7 +9,7 @@ local sounds = require('game.sounds')
 -- just a fade to white right now.
 local thunder = tweener("forward") do
   thunder.add({bright = 0})
-  thunder.add({bright = 255}, 0.05, easing.outElastic)
+  thunder.add({bright = 1}, 0.05, easing.outElastic)
   thunder.add({bright = 0}, 0.25, easing.linear)
   thunder.setCurrent(3)
 end
@@ -19,12 +19,12 @@ local function render()
     local b = thunder.getCurrentProperties().bright
 
     if b > 0 then
-      LG.setBlendMode("additive")
+      LG.setBlendMode("add")
 
-      if b > 212 then
-        LG.setColor(255, 255, 255, (128 + math.random(b - 127) / 10) / 1.5)
+      if b > 212 / 255 then -- flicker a little while at the peak.
+        LG.setColor(1, 1, 1, (0.5 + math.random() * (b - 0.5) / 10) / 1.5)
       else
-        LG.setColor(255, 255, 255, b / 1.5)
+        LG.setColor(1, 1, 1, b / 1.5)
       end
 
       LG.rectangle("fill", 0, 0, LG.getWidth(), LG.getHeight())

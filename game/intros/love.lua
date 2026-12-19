@@ -23,7 +23,7 @@ local function loveIntro()
 
   local alpha = tweener("forward") do
     alpha.add({alpha=0})
-    alpha.add({alpha=255}, 2, easing.outQuad)
+    alpha.add({alpha=1}, 2, easing.outQuad)
   end
 
   local made = tweener("forward") do
@@ -34,7 +34,7 @@ local function loveIntro()
 
     made.render = function()
       local madep = made.get()
-      LG.setColor(0, 0, 255)
+      LG.setColor(0, 0, 1)
       LG.print(madeText, madep.x, madep.y)
     end
   end
@@ -48,7 +48,7 @@ local function loveIntro()
     logo.render = function()
       local logop = logo.get()
       LG.setFont(K.INTRO_FONT)
-      LG.setColor(255, 255, 255, alpha.get().alpha)
+      LG.setColor(1, 1, 1, alpha.get().alpha)
       LG.draw(img, logop.x, logop.y)
     end
   end

@@ -36,16 +36,16 @@ local function render(x, y, kind, high, colIdx)
   end
 
   LG.push()
-  LG.setLine(3, "smooth")
+  LG.setLineWidth(3 * unit / (K.GEM_SIZE * scale)); LG.setLineStyle("smooth") -- 3 pixels, whatever the scale.
   LG.translate(x + (K.GEM_SIZE * (1 - scale) / 2), y + (K.GEM_SIZE * (1 - scale) / 2))
   LG.scale(K.GEM_SIZE / unit * scale, K.GEM_SIZE / unit * scale)
 
   local function doArrow(draw)
     if draw then
-      LG.setBlendMode("subtractive")
-      LG.setColor(255, 255, 255, 255); for _, poly in ipairs(polis) do LG.polygon("line", poly) end
-      LG.setBlendMode("additive")
-      if high then LG.setColor(hsl(color[1], color[2], color[3])) else LG.setColor(255, 255, 255, 255) end
+      LG.setBlendMode("subtract")
+      LG.setColor(1, 1, 1, 1); for _, poly in ipairs(polis) do LG.polygon("line", poly) end
+      LG.setBlendMode("add")
+      if high then LG.setColor(hsl(color[1], color[2], color[3])) else LG.setColor(1, 1, 1, 1) end
       for _, poly in ipairs(polis) do LG.polygon("fill", poly) end
     end
 

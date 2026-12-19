@@ -29,17 +29,17 @@ local function mainMenu()
   self.add("Endless Mode", function() return require("game.single")("endless") end)
   self.add("Options",      function() return require("game.menus.options")(self) end)
   self.add("Credits",      function() return require("game.intros.credits")(self) end)
-  self.add("Exit",         function() love.event.push('q') end)
+  self.add("Exit",         function() love.event.quit() end)
 
   local p
   function self.draw()
     p = title.get()
     LG.setFont(K.TITLE_FONT)
     LG.setBlendMode("alpha")
-    LG.setColor(0, 0, 0, 128); LG.print("COLUMNS!", p.sx, p.sy)
+    LG.setColor(0, 0, 0, 128/255); LG.print("COLUMNS!", p.sx, p.sy)
 
-    LG.setBlendMode("additive")
-    LG.setColor(255, 255, 255, 212); LG.print("COLUMNS!", p.x, p.y)
+    LG.setBlendMode("add")
+    LG.setColor(1, 1, 1, 212/255); LG.print("COLUMNS!", p.x, p.y)
 
     LG.setBlendMode("alpha")
     self.render(K.MENUS_X0, K.MENUS_Y0)

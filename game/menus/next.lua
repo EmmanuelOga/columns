@@ -12,7 +12,7 @@ local function mainMenu(game)
 
   self.onEnter = function()
     chunky.setMode('interference')
-    LF.write("mlr.dat", game.level.number + 1)
+    LF.write("mlr.dat", tostring(game.level.number + 1))
   end
 
   if theEnd then
@@ -38,7 +38,7 @@ local function mainMenu(game)
     game.scores.renderStats(K.MENUS_X0, SCREEN_HEIGHT / 20)
 
     LG.setFont(K.MENUS_FONT)
-    LG.setColor(0, 255, 0, 255)
+    LG.setColor(0, 1, 0, 1)
     if theEnd then
       loveUtils.printCenter("You Completed COLUMNS!", K.MENUS_Y0 * 1.5)
     else

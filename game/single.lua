@@ -108,12 +108,12 @@ local function singlePlayer(levelNumber, prevScores)
     rhud({ time = countDown.current, level = level, info = messages.info, nextColumn = nextColumn, stats = board.stats(), danger = board.dangerous() })
     renderBoard(board, column, K.SINGLE.BOARD.x, K.SINGLE.BOARD.y)
 
-    LG.setBlendMode("additive")
+    LG.setBlendMode("add")
     if K.PARTICLES_ENABLED then bt.render(K.SINGLE.BOARD.x, K.SINGLE.BOARD.y) end
 
     rthunder.render()
 
-    LG.setBlendMode("additive")
+    LG.setBlendMode("add")
     osd.render()
 
     self.scores.render(K.SINGLE.SCORE.x, K.SINGLE.SCORE.y)
@@ -188,8 +188,8 @@ local function singlePlayer(levelNumber, prevScores)
   end
 
   -- handle input.
-  love.keyboard.setKeyRepeat(100, 100)
-  self.keypressed = function(key, unicode)
+  love.keyboard.setKeyRepeat(true)
+  self.keypressed = function(key)
     if key == 'escape' then return require('game.menus.pause')(self) end
 
     if won or over then return end

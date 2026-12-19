@@ -7,8 +7,8 @@ local function number(i, j, num)
   local x, y = i + K.GEM_SIZE / 2 - w / 2 - 1, j + K.GEM_SIZE / 2 - h / 2
 
   LG.setFont(font)
-  LG.setBlendMode("subtractive")
-  LG.setColor(255, 255, 255, 255)
+  LG.setBlendMode("subtract")
+  LG.setColor(1, 1, 1, 1)
   LG.print(num, x, y)
 end
 

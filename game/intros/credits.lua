@@ -106,7 +106,7 @@ local function soundMenu(returnTo)
         LU.rotateAround(p.x + w / 2, p.y + fh / 2, p.angle)
 
         local mx, my = lx / SCREEN_WIDTH - 0.5, ly / SCREEN_HEIGHT - 0.5
-        LG.setColor(0, 0, 0, 212)
+        LG.setColor(0, 0, 0, 212/255)
         LG.print(text, p.x + (fh / 2) * -mx, p.y + (fh / 2) * -my)
 
         LG.setColor(hsl(hue, 1, 0.5))
@@ -128,15 +128,16 @@ local function soundMenu(returnTo)
 
   function self.draw()
     LG.setBlendMode("alpha")
-    LG.setColor(255, 255, 255, 255)
+    LG.setColor(1, 1, 1, 1)
     LG.push()
     LU.scaleAround(SCREEN_WIDTH - 128, SCREEN_HEIGHT - 64, 0.25)
     LG.draw(img, SCREEN_WIDTH - 128, SCREEN_HEIGHT - 64)
     LG.pop()
 
-    LG.setBlendMode("multiplicative")
+    -- a moving spot light: each ring adds a little light, the outer ones the most.
+    LG.setBlendMode("add")
     for i = 25, 1, -1 do
-      LG.setColor(255, 255, 255, easing.linear(25 - i, 232, 255 - 232, 25))
+      LG.setColor(1, 1, 1, (1 - easing.linear(25 - i, 232, 255 - 232, 25) / 255) / 3)
       LG.circle("fill", lx, ly, i * SCREEN_WIDTH / 100, i * 10)
     end
 
@@ -145,7 +146,7 @@ local function soundMenu(returnTo)
     local small = K.SMALL_FONT
     LG.setFont(small)
     LG.setBlendMode("alpha")
-    LG.setColor(128, 128, 128)
+    LG.setColor(128/255, 128/255, 128/255)
     LG.print(" version " .. COLUMNS_VERSION, 0, SCREEN_HEIGHT - small:getHeight(" "))
   end
 

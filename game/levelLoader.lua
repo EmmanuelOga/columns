@@ -8,7 +8,7 @@ local function levelLoader(board, number)
   end
 
   print("looking for: ", source)
-  if love.filesystem.isFile(source) then
+  if love.filesystem.getInfo(source, "file") then
     source = love.filesystem.read(source)
   else
     return false

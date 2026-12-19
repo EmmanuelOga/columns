@@ -6,24 +6,24 @@ local function renderWindow(label, coords, callback, high)
   LG.push()
   LG.translate(coords.x, coords.y)
   LG.setFont(K.DEFAULT_FONT)
-  LG.setLine("2", "smooth")
+  LG.setLineWidth(2); LG.setLineStyle("smooth")
   LG.setBlendMode("alpha")
 
   local titleOffset = K.DEFAULT_FONT:getWidth(" ") / 2
 
   if high then
-    LG.setColor(GT.red(), 0, 0, 96)
+    LG.setColor(GT.red(), 0, 0, 96/255)
   else
-    LG.setColor(0, 0, 0, 96)
+    LG.setColor(0, 0, 0, 96/255)
   end
 
   LG.rectangle("fill", 0, 0, coords.w, coords.h) -- base panel
 
-  LG.setLine(2, "rough")
-  LG.setColor(255, 255, 255, 128)
+  LG.setLineWidth(2); LG.setLineStyle("rough")
+  LG.setColor(1, 1, 1, 128/255)
   LG.rectangle("line", 0, 0, coords.w, coords.h)
 
-  LG.setColor(255, 255, 255, 232)
+  LG.setColor(1, 1, 1, 232/255)
   LG.print(label, titleOffset, titleOffset)
 
   if callback then

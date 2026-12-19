@@ -2,6 +2,7 @@
 local K = require("game.constants")
 local LG = love.graphics
 local GT = require("game.render.globalTweens")
+local dashedRectangle = require("utils.love").dashedRectangle
 
 local tweener = require("tweener.base")
 local easing = require("tweener.easing")
@@ -27,7 +28,7 @@ local function createSheet()
   local sheetSize = 2 ^ math.ceil(math.log2(math.max(K.GEM_SIZE * 10, K.GEM_SIZE * (K.NUM_GEMS + 1))))
   print("Rendering spritesheet of size: " .. sheetSize)
 
-  sheet, quads = LG.newFramebuffer(sheetSize, sheetSize), {}
+  sheet, quads = LG.newCanvas(sheetSize, sheetSize), {}
 
   sheet:renderTo(function()
     for i, color in ipairs(K.GEM_HSL_COLORS) do
@@ -51,9 +52,10 @@ local function createSheet()
     fixed.render(x, y)
     quads.fixed = LG.newQuad(x, y, K.GEM_SIZE, K.GEM_SIZE, sheetSize, sheetSize)
   end)
+  LG.setColor(1, 1, 1, 1)
 
-  batch = LG.newSpriteBatch(LG.newImage(sheet:getImageData()), K.BOARD_WIDTH * K.BOARD_HEIGHT)
-  sheet = nil
+  -- a canvas is a texture, the batch can use it directly.
+  batch = LG.newSpriteBatch(sheet, K.BOARD_WIDTH * K.BOARD_HEIGHT)
 end
 
 createSheet()
@@ -70,7 +72,7 @@ local function addGem(gem, x0, y0, bx, by)
   elseif gem.fixed    then quad = quads.fixed
   end
 
-  if quad then batch:addq(quad, x, y) end
+  if quad then batch:add(quad, x, y) end
 end
 
 local function renderBoard(board, column, x0, y0)
@@ -98,23 +100,25 @@ local function renderBoard(board, column, x0, y0)
     end
 
     LG.setBlendMode("alpha")
-    LG.setLine(2, "smooth")
-    LG.setLineStipple(GT.stipple())
+    LG.setLineWidth(2); LG.setLineStyle("smooth")
 
     if not fits then
-      LG.setColor(GT.red(), 0, 0, 255)
+      LG.setColor(GT.red(), 0, 0, 1)
     else
-      LG.setColor(128, 128, 128, 255)
+      LG.setColor(128/255, 128/255, 128/255, 1)
     end
 
-    LG.rectangle("line", (column.x-1) * K.GEM_SIZE + x0,
-                         (column.y-1) * K.GEM_SIZE + offset, K.GEM_SIZE, K.COLUMN_HEIGHT * K.GEM_SIZE)
-    LG.setLineStipple(0xffff)
+    dashedRectangle((column.x-1) * K.GEM_SIZE + x0,
+                    (column.y-1) * K.GEM_SIZE + offset, K.GEM_SIZE, K.COLUMN_HEIGHT * K.GEM_SIZE,
+                    GT.dash, GT.dashPhase())
   end
 
-  LG.setBlendMode("alpha")
-  LG.setColor(255, 255, 255, 242)
+  -- the sheet was rendered to a canvas, so its colors are already multiplied by their alpha.
+  local a = 242 / 255
+  LG.setBlendMode("alpha", "premultiplied")
+  LG.setColor(a, a, a, a)
   LG.draw(batch)
+  LG.setBlendMode("alpha")
 
   -- now draw the board "artifacts"
   for i, j, gem in board.allCoordinates(K.HIDDEN_LINES + 1) do -- start from non hidden lines.

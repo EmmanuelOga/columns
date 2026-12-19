@@ -23,7 +23,7 @@ local function renderTimer(time, coords)
 
   renderWindow.render("Timer", coords, function(w, h)
     LG.setFont(K.LCD_FONT)
-    LG.setLine(2, "smooth")
+    LG.setLineWidth(2); LG.setLineStyle("smooth")
 
     local a = h / 2
     local b = -a / segments[2]
@@ -53,13 +53,13 @@ local function renderTimer(time, coords)
         sat, lig, hue = 1, 0.5, easing.inOutCirc(i, 0, 0.3, totalSegments)
       end
 
-      LG.setColor(0, 0, 0, 196)
+      LG.setColor(0, 0, 0, 196/255)
       LG.polygon("line", x0 + offset, y0, x0 + offset, h, x1 - offset, h, x1 - offset, y1)
       LG.setColor(hsl(hue, sat, lig))
       LG.polygon("fill", x0 + offset, y0, x0 + offset, h, x1 - offset, h, x1 - offset, y1)
     end
 
-    LG.setColor(255, 255, 255)
+    LG.setColor(1, 1, 1)
     local t = string.format("%.2f", time); while #t < 5 do t = "0" ..t end
     LG.print(t, K.LCD_FONT:getWidth(' ') / 2, 0)
   end, time / MAX_TIME < critical)

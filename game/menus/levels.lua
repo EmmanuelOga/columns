@@ -15,7 +15,7 @@ local function levelMenu()
   end
 
   local maxLevelReached
-  if LF.isFile("mlr.dat") then
+  if LF.getInfo("mlr.dat", "file") then
     mlr = LF.read("mlr.dat"); maxLevelReached = tonumber(mlr)
   else
     maxLevelReached = 1
@@ -32,7 +32,7 @@ local function levelMenu()
 
   function self.draw()
     LG.setFont(K.DEFAULT_FONT)
-    LG.setColor(255, 255, 255, 255)
+    LG.setColor(1, 1, 1, 1)
 
     LG.setBlendMode("alpha")
     self.render(K.MENUS_X0, K.MENUS_Y0)

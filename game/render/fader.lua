@@ -9,8 +9,8 @@ local function fader(int, stayt, outt)
 
   local tweens = tweener("forward") do
     tweens.add({alpha=0})
-    tweens.add({alpha=255}, int)
-    tweens.add({alpha=255}, stayt)
+    tweens.add({alpha=1}, int)
+    tweens.add({alpha=1}, stayt)
     tweens.add({alpha=0}, outt)
   end
 

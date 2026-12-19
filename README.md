@@ -11,5 +11,6 @@ Made by Emmanuel Oga (http://emmanueloga.com), powered by löve (http://love2d.o
 Please inspect the CREDITS file for information about the game assets.
 Please inspect the LICENSE file for license information.
 
-To run the game, download the love binary for your platform from http://love2d.org,
-then cd to the game directory and run "love ."
+To run the game, download LÖVE 11.5 for your platform from http://love2d.org,
+then cd to the game directory and run "love ." (on macOS, if love is not on your
+PATH: "/Applications/love.app/Contents/MacOS/love .")

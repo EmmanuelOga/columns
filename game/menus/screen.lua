@@ -17,7 +17,9 @@ local function soundMenu(returnTo)
   end
 
   local modes = {} do
-    for i, mode in ipairs(love.graphics.getModes()) do
+    local available = love.window.getFullscreenModes()
+    table.sort(available, function(a, b) return a.width * a.height < b.width * b.height end)
+    for i, mode in ipairs(available) do
       modes[#modes + 1] = {label = ( mode.width .. "x" .. mode.height ), data=mode, selected=(SCREEN_WIDTH==mode.width and SCREEN_HEIGHT==mode.height)}
     end
   end
@@ -26,18 +28,20 @@ local function soundMenu(returnTo)
   local window = self.add{{label="Fullscreen", data="fullscreen", selected=SCREEN_FULLSCREEN}, {label="Windowed", data="windowed", selected=(not SCREEN_FULLSCREEN)}}
   local vsync = self.add{{label="Enable Vertical Sync", selected=SCREEN_VSYNC, data=true}, {label="Disable Vertical Sync", selected=SCREEN_VSYNC, data=false}}
 
-  local fsaa = {} do
-    for i = 0, 3 do
-      local val = i * 2
-      fsaa[#fsaa + 1] = {label=val.." FSAA Buffers", data=val, selected=(SCREEN_FSAA == val)}
+  local msaa = {} do
+    for _, val in ipairs{0, 2, 4, 8} do
+      msaa[#msaa + 1] = {label=val.."x MSAA", data=val, selected=(SCREEN_MSAA == val)}
     end
   end
 
-  local fsaa = self.add(fsaa)
+  local msaa = self.add(msaa)
 
   self.add("Apply!", function(mode)
-    if love.graphics.setMode(resolution.data.width, resolution.data.height, window.data == "fullscreen", vsync.data, fsaa.data) then
-      SCREEN_WIDTH, SCREEN_HEIGHT, SCREEN_FULLSCREEN, SCREEN_VSYNC, SCREEN_FSAA = resolution.data.width, resolution.data.height, window.data == "fullscreen", vsync.data, fsaa.data
+    local flags = { fullscreen = window.data == "fullscreen", vsync = vsync.data and 1 or 0, msaa = msaa.data }
+    if love.window.setMode(resolution.data.width, resolution.data.height, flags) then
+      -- ask what we actually got: desktop fullscreen ignores the requested size.
+      SCREEN_WIDTH, SCREEN_HEIGHT = LG.getDimensions()
+      SCREEN_FULLSCREEN, SCREEN_VSYNC, SCREEN_MSAA = flags.fullscreen, vsync.data, msaa.data
       K.update()
       K.restore() -- overwrite the defaults of update with the stored settings.
       chunky.initialize()
@@ -51,7 +55,7 @@ local function soundMenu(returnTo)
 
   function self.draw()
     LG.setFont(K.MENUS_FONT)
-    LG.setColor(0, 255, 0, 255)
+    LG.setColor(0, 1, 0, 1)
     loveUtils.printCenter("Options > Screen", K.MENUS_X0)
 
     self.render(K.MENUS_X0, K.MENUS_Y0)

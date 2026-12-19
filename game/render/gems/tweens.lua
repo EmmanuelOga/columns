@@ -31,11 +31,6 @@ local gemTweens = {} do
   end
 end
 
-local stippleTweens = tweener('loopforward') do
-  stippleTweens.add({ stipple = '0xf0f0' }, 0.25)
-  stippleTweens.add({ stipple = '0x0f0f' }, 0.25)
-end
-
 local wildTweens = tweener('loopforward') do
   for i = 1, K.NUM_GEMS do wildTweens.add({ gem = {color=i} }, 1/15) end
 end
@@ -46,7 +41,6 @@ local function update(dt)
     tweens.scale.update(dt)
     tweens.light.update(dt)
   end
-  stippleTweens.update(dt)
   wildTweens.update(dt)
 end
 
@@ -54,5 +48,4 @@ return {
   gems = gemTweens,
   wild = wildTweens,
   update = update,
-  stipple = stippleTweens,
 }

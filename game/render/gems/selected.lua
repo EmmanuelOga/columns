@@ -3,6 +3,7 @@ local LG = love.graphics
 local GT = require("game.render.globalTweens")
 local gemTweens = require("game.render.gems.tweens")
 local gemScale = require("game.render.gems.scale")
+local dashedRectangle = require("utils.love").dashedRectangle
 
 local unit = 16
 local function selected(x, y, forcedScale)
@@ -11,11 +12,11 @@ local function selected(x, y, forcedScale)
   gemScale(scale, x, y)
 
   LG.setBlendMode("alpha")
-  LG.setLineStipple(GT.stipple())
-  LG.setColor(255, 255, 255, 212)
-  LG.setLine(2, "smooth")
-  LG.rectangle("line", 0, 0, unit + 1, unit + 1)
-  LG.setLineStipple(0xffff)
+  -- line widths and dashes are scaled by the current transform, but are meant in pixels.
+  local px = unit / (K.GEM_SIZE * scale)
+  LG.setColor(1, 1, 1, 212/255)
+  LG.setLineWidth(2 * px); LG.setLineStyle("smooth")
+  dashedRectangle(0, 0, unit + 1, unit + 1, GT.dash * px, GT.dashPhase() * px)
 
   LG.pop()
 end

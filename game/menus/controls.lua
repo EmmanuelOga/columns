@@ -18,7 +18,7 @@ local function mainMenu(returnTo)
 
   self.draw = function()
     LG.setFont(K.MENUS_FONT)
-    LG.setColor(0, 255, 0, 255)
+    LG.setColor(0, 1, 0, 1)
     loveUtils.printCenter("Options > Controls", K.MENUS_X0)
 
     LG.setBlendMode("alpha")

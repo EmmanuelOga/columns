@@ -9,15 +9,15 @@ local glitter = require("game.render.gems.glitter")
 
 local unit = 16
 
--- render a particle to an image (through a fb)
+-- render a particle to a canvas, to use it as the particle texture.
 local function glitterImage(r, g, b, alpha)
-  local fb = LG.newFramebuffer(K.PARTICLES_BASE_SIZE, K.PARTICLES_BASE_SIZE)
+  local canvas = LG.newCanvas(K.PARTICLES_BASE_SIZE, K.PARTICLES_BASE_SIZE)
   local size = K.PARTICLES_BASE_SIZE
 
-  fb:renderTo(function()
+  canvas:renderTo(function()
     LG.setBlendMode("alpha")
     for i = 1, 32 do
-      LG.setColor(r, g, b, i * 128 / 32 + 64)
+      LG.setColor(r, g, b, (i * 128 / 32 + 64) / 255)
       LG.circle("fill", size / 2, size / 2, size / 4 + ( 8 - i / 2 ) * 4, 100)
     end
     LG.push()
@@ -25,9 +25,8 @@ local function glitterImage(r, g, b, alpha)
     glitter(r, g, b, alpha)
     LG.pop()
   end)
-  local image = LG.newImage(fb:getImageData())
-  fb = nil
-  return image
+  LG.setColor(1, 1, 1, 1)
+  return canvas
 end
 
 -- Setup a particle system
@@ -36,14 +35,14 @@ local function burstPS(x, y, image)
 
   p:setEmissionRate( 75 )
 
-  p:setGravity(2000)
-  p:setParticleLife(2, 4)
+  p:setLinearAcceleration(0, 2000) -- gravity
+  p:setParticleLifetime(2, 4)
   p:setPosition(x, y)
 
   p:setOffset(K.PARTICLES_BASE_SIZE / 2, K.PARTICLES_BASE_SIZE / 2) -- rotation offset
   p:setSpin(2, 5)
   p:setSpeed(800, 1000)
-  p:setSize(0.25, 0.5)
+  p:setSizes(0.25, 0.5)
 
   p:setDirection(math.pi / 4 * 6) -- radians
   p:setSpread(math.pi / 8)

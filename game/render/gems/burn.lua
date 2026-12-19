@@ -26,7 +26,7 @@ local function render(x, y)
   local offset2 = tweensOff[2].getCurrentProperties().offset
   local offset3 = tweensOff[3].getCurrentProperties().offset
 
-  LG.setBlendMode("additive")
+  LG.setBlendMode("add")
 
   for i = 1, 4 do
     LG.setColor(hsl(0, 1, i / 16, 0.6))

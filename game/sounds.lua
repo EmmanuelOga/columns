@@ -39,8 +39,8 @@ local function sounds()
     local function play()
       if state ~= "playing" then
         state="fin"
+        source:stop() -- rewinds.
         source:setVolume(0)
-        source:rewind()
         source:play()
         fader.restart()
       end
@@ -48,7 +48,7 @@ local function sounds()
 
     local function stop()
       if state ~= "stopped" then
-        if not source:isStopped() then
+        if source:isPlaying() then
           state="fout"
           fader.restart()
         end
@@ -71,7 +71,7 @@ local function sounds()
         source:setVolume(K.BGM_VOLUME)
       end
 
-      if source:isStopped() then elapsed = 0 else elapsed = elapsed + dt end
+      if source:isPlaying() then elapsed = elapsed + dt else elapsed = 0 end
     end
 
     bgms[name] = {
@@ -107,7 +107,7 @@ local function sounds()
     if not data then print("Warning! missing sfx " .. tostring(name)); return end
 
     if data.seq then
-      if not data.current or data.current:isStopped() then
+      if not data.current or not data.current:isPlaying() then
         data.current = play(data[random(#data)], pitch, volume, data.callback)
       end
     elseif data.mul then

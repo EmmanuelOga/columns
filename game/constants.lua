@@ -84,7 +84,7 @@ K.update = function()
   K.BOARD_SCREEN_HEIGHT = K.GEM_SIZE * K.VISIBLE_BOARD_HEIGHT
 
   K.NORMAL_GEM_SCALE = 1     -- shrink a little the gems so there is space between them.
-  K.GLITTER_LIGHT_STRENGTH = 128 -- alpha of the "glitter" of gems.
+  K.GLITTER_LIGHT_STRENGTH = 128 / 255 -- alpha of the "glitter" of gems.
 
   K.NUM_MESSAGES = 7
 
@@ -184,7 +184,7 @@ K.update = function()
   K.MAX_MENU_ITEMS = 7
 
   K.MENU_SELECTED_OFFSET = math.min(w, h) / 32
-  K.MENU_UNSELECTED_FG = {255, 255, 255, 212}
+  K.MENU_UNSELECTED_FG = {1, 1, 1, 212 / 255}
   K.MENU_SELECTED_FG_HSL = {0, 1, 0.6}
 
   K.SHOW_INFO = true
@@ -202,8 +202,8 @@ K.update = function()
     DOWN   = "down",
     LEFT  = "left",
     RIGHT = "right",
-    DROP  = " ",
-    RDOWN  = "control",
+    DROP  = "space",
+    RDOWN  = "lctrl",
   }
 
   -- if called multiple times this method can generate quite some garbage.

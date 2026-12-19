@@ -5,7 +5,7 @@ local defaults = {
   SCREEN_HEIGHT     = 600,
   SCREEN_FULLSCREEN = false,
   SCREEN_VSYNC      = true,
-  SCREEN_FSAA       = 0,
+  SCREEN_MSAA       = 0,
 }
 
 -- restore screen global variables.
@@ -21,7 +21,9 @@ local function restore()
     print(" * Restored previous screen settings.")
   end
 
-  for k, v in pairs(config) do _G[k] = v end
+  -- start from the defaults, so a settings file from an older version cannot leave a hole.
+  for k, v in pairs(defaults) do _G[k] = v end
+  for k, v in pairs(config) do if defaults[k] ~= nil then _G[k] = v end end
 end
 
 -- store screen global variables.

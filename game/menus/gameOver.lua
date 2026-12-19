@@ -32,7 +32,7 @@ local function optionsMenu(game)
     LG.setBlendMode("alpha")
 
     LG.setFont(K.TITLE_FONT)
-    LG.setColor(255, 0, 0, 255)
+    LG.setColor(1, 0, 0, 1)
     local d = K.TITLE_FONT:getHeight("X") / 3
     local y = K.MENUS_X0
     loveUtils.printCenter("GAME", y - d)

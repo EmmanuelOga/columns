@@ -149,7 +149,7 @@ local function scoreKeeper()
       local w = font:getWidth(score)
       LG.setFont(font)
       LG.setBlendMode("alpha")
-      LG.setColor(255, 255, 255)
+      LG.setColor(1, 1, 1)
       LG.print(score, x - w, y)
     end
   end
@@ -212,10 +212,10 @@ local function scoreKeeper()
     for i, row in ipairs(self.stats()) do
       local kind = row[1]
       if kind == "title" then
-        LG.setFont(bold); LG.setColor(255, 255, 255, 255); LG.print(row[2], x, y + (i-1) * offy)
+        LG.setFont(bold); LG.setColor(1, 1, 1, 1); LG.print(row[2], x, y + (i-1) * offy)
       elseif kind == "data" then
-        LG.setFont(def); LG.setColor(255, 212, 212, 255); LG.print(" " .. row[2], x, y + (i-1) * offy)
-        LG.setFont(bold); LG.setColor(232, 232, 232, 252); LG.print(" " .. row[3], x + offx, y + (i-1) * offy)
+        LG.setFont(def); LG.setColor(1, 212/255, 212/255, 1); LG.print(" " .. row[2], x, y + (i-1) * offy)
+        LG.setFont(bold); LG.setColor(232/255, 232/255, 232/255, 252/255); LG.print(" " .. row[3], x + offx, y + (i-1) * offy)
       else
         -- Do nothing.
       end
