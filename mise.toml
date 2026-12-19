@@ -11,6 +11,10 @@ run = "luacheck ."
 description = "Run the telescope tests"
 run = ["tsc --load=tests/helper.lua tests/*_test.lua", "tsc tests/core/*_test.lua"]
 
+[tasks.fuzz]
+description = "Fuzz the game headless (plain Lua): mise run fuzz -- --seconds 600 --seed 7 --level 5 --verbose"
+run = "lua tools/fuzz.lua"
+
 [tasks.run]
 description = "Run the game (love on PATH, else the macOS app bundle)"
 run = "if command -v love >/dev/null 2>&1; then love .; else /Applications/love.app/Contents/MacOS/love .; fi"
