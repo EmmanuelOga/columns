@@ -1,4 +1,3 @@
-local LG = love.graphics
 local match = string.match
 
 local K  = require("game.constants")
@@ -12,7 +11,6 @@ local function renderBombs(board, x0, y0)
   for x, y, b in board.allCoordinates() do bombs[x][y] = "" end
 
   local function mark(u, v, kind, color)
-    print(color)
     bombs[u][v] = bombs[u][v] .. kind
     bcolor[u][v] = color or 1
   end
@@ -50,8 +48,6 @@ local function renderBombs(board, x0, y0)
       arrows.render(x, y, a, true, bcolor[bx][by])
     end
   end
-
-  return c
 end
 
 return renderBombs
