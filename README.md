@@ -31,6 +31,9 @@ ignored, takes screenshots, and exits 0 on success or 1 with a traceback on any
 Lua error. Games use a fixed seed in smoke mode; level 1 is played with scripted
 key presses until gems clear and fall, and the run fails if the sim reported no
 'cleared', 'fell', 'locked' or 'over' event, if the pause screen shows no stats,
-or if the countdown of a timer level does not move. It uses its own save directory, so your settings are not touched;
+or if the countdown of a timer level does not move. It also rewinds level 1 with
+the rewind key (the piece count and board must match the checkpoint, and the same
+pieces must come again), with the pause menu's Rewind, and from the game over
+menu (the game must be back in play). It uses its own save directory, so your settings are not touched;
 the screenshots land there, on macOS in
 ~/Library/Application Support/LOVE/lovely-columns-smoke.

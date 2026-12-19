@@ -216,12 +216,40 @@ function smoke.install(game)
   at(0.3, key("escape"))
   at(0.8, shot("10-back-in-game"))
 
+  -- checkpoints as the driver saw them: marks[pieces] = { board, cells, next, tick } of the
+  -- state right after that piece spawned (what game.history records). Once checkSpawns is
+  -- set, a spawn of a piece number seen before must bring the same piece and next piece.
+  local marks, checkSpawns, spawnsChecked = {}, false, 0
+  local function sameCells(a, b) return a[1] == b[1] and a[2] == b[2] and a[3] == b[3] end
+  local function mark(state)
+    local old = marks[state.pieces]
+    if checkSpawns and old then
+      if not (sameCells(state.piece.cells, old.cells) and sameCells(state.next, old.next)) then
+        error(string.format("smoke: piece %d after the rewind is not the piece seen before", state.pieces))
+      end
+      spawnsChecked = spawnsChecked + 1
+    end
+    marks[state.pieces] = {
+      board = require("core.board").copy(state.board), tick = state.tick,
+      cells = { state.piece.cells[1], state.piece.cells[2], state.piece.cells[3] },
+      next = { state.next[1], state.next[2], state.next[3] },
+    }
+  end
+  local function rewindKey()
+    return "key rewind", function()
+      local k = require("game.constants").KEYS_SINGLE.REWIND
+      sendKey(k, true); sendKey(k, false)
+    end
+  end
+
   -- level 1 played with scripted keys (fixed seed): pieces lock, gems clear and fall.
   -- The first clear is photographed while its gems vanish and after it.
   at(0.2, single(1))
   at(0.1, "watch for the first clear", function()
     local done = false
+    mark(current.getState())
     onEvent = function(e)
+      if e.type == "spawned" then mark(current.getState()) end
       if e.type == "cleared" and not done then
         done = true
         log("first clear: %d cells", #e.result.cleared)
@@ -238,7 +266,6 @@ function smoke.install(game)
   end))
   at(1.8, shot("14-level01-play"))
   at(0.1, "check the clear was photographed", function()
-    onEvent = nil
     if (seen.cleared or 0) == 0 then error("smoke: no 'cleared' event while playing level 1") end
   end)
 
@@ -259,6 +286,70 @@ function smoke.install(game)
   at(0.5, "check the game is back", function()
     if game.getState() ~= current then error("smoke: escape in the pause menu did not return to the game") end
   end)
+
+  -- rewind: four taps of the rewind key, 0.15 s apart (less than the grace period, so each
+  -- tap after the first goes one piece further back).
+  local piecesBefore, rewindTo
+  at(0.1, "before the rewind", function()
+    local state = current.getState()
+    if state.phase ~= "falling" then error("smoke: level 1 is not falling before the rewind") end
+    piecesBefore = state.pieces
+    local fresh = state.tick - marks[piecesBefore].tick <= require("game.history").GRACE_TICKS
+    rewindTo = piecesBefore - 3 - (fresh and 1 or 0)
+    log("before the rewind: piece %d, its checkpoint %d ticks ago", piecesBefore, state.tick - marks[piecesBefore].tick)
+  end)
+  at(0.1, shot("15a-level01-before-rewind"))
+  for _ = 1, 4 do at(0.15, rewindKey()) end
+  at(0.05, shot("15b-level01-rewound"))
+  at(0.05, "check the rewind", function()
+    local state = current.getState()
+    local m = marks[rewindTo]
+    if state.pieces ~= rewindTo then
+      error(string.format("smoke: 4 rewinds from piece %d left piece %d, expected %d", piecesBefore, state.pieces, rewindTo))
+    end
+    if not require("core.board").equals(state.board, m.board) then
+      error("smoke: the board after the rewind is not the board of checkpoint " .. rewindTo)
+    end
+    if not (sameCells(state.piece.cells, m.cells) and sameCells(state.next, m.next)) then
+      error("smoke: the piece or next piece after the rewind differ from checkpoint " .. rewindTo)
+    end
+    local rewinds
+    for _, row in ipairs(current.scores.stats()) do if row[2] == "Level Rewinds" then rewinds = row[3] end end
+    if rewinds ~= 4 then error("smoke: the stats show " .. tostring(rewinds) .. " level rewinds, expected 4") end
+    log("rewind OK: 4 rewinds took piece %d back to piece %d; board, piece and next equal that checkpoint's", piecesBefore, state.pieces)
+    checkSpawns = true
+  end)
+  -- a different future: other columns. The same pieces must come again.
+  at(0.1, play("level 1 after the rewind: 5 pieces elsewhere", 5, { 7, 8, 9 }, 30))
+  at(0.1, waitFor("level 1 after the rewind: falling again", 10, function()
+    return current.getState().phase == "falling"
+  end))
+  at(0.8, shot("15c-level01-after-rewind-play"))
+  at(0.1, "check the pieces came again", function()
+    -- the pieces after the rewind point that had been seen before: rewindTo + 1 .. piecesBefore.
+    if spawnsChecked ~= piecesBefore - rewindTo then
+      error(string.format("smoke: %d pieces compared after the rewind, expected %d", spawnsChecked, piecesBefore - rewindTo))
+    end
+    log("rewind OK: %d pieces spawned after the rewind, each the same piece and next piece as before", spawnsChecked)
+  end)
+  -- the pause menu's Rewind (up from Options wraps to Return to Game, up again is Rewind).
+  local piecesAtPause
+  at(0.2, key("escape"))
+  at(0.6, shot("15d-pause-rewind"))
+  at(0.1, "pieces at pause", function() piecesAtPause = current.getState().pieces end)
+  at(0.2, key("up"))
+  at(0.2, key("up"))
+  at(0.2, key("return"))
+  at(0.1, "check the pause menu's rewind", function()
+    if game.getState() ~= current then error("smoke: the pause menu's Rewind did not return to the game") end
+    local state = current.getState()
+    if state.pieces ~= piecesAtPause or not require("core.board").equals(state.board, marks[state.pieces].board) then
+      error(string.format("smoke: the pause menu's Rewind left piece %d (was %d) or a different board", state.pieces, piecesAtPause))
+    end
+    log("rewind OK: the pause menu's Rewind restarted piece %d", state.pieces)
+    onEvent, checkSpawns = nil, false
+  end)
+  at(0.5, shot("15e-after-pause-rewind"))
 
   -- a timer level: the countdown moves.
   at(0.2, single(4))
@@ -285,6 +376,14 @@ function smoke.install(game)
   at(0.1, play("level 1: pile up to game over", 40, { 5 }, 30))
   at(0.1, waitFor("game over screen", 15, function() return game.getState() ~= current end))
   at(1.0, shot("20-gameover"))
+  at(0.2, key("return")) -- the highlighted first entry: Rewind
+  at(0.05, "check the game-over rewind", function()
+    if game.getState() ~= current then error("smoke: the game over menu's Rewind did not return to the game") end
+    local state = current.getState()
+    if state.phase ~= "falling" then error("smoke: after the game over menu's Rewind the phase is " .. state.phase) end
+    log("rewind OK: the game over menu's Rewind is back at piece %d, phase %s", state.pieces, state.phase)
+  end)
+  at(0.1, shot("20b-gameover-rewound"))
   at(0.2, single(1))
   at(0.2, go("next level", function() return require('game.menus.next')(current) end))
   at(1.0, shot("21-next"))
