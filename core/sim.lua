@@ -61,41 +61,80 @@
 -- input = nil or a table of booleans: left, right, rotateUp, rotateDown, softDrop,
 -- hardDrop. Each true value is ONE action on this tick; key repeat is the caller's job.
 --
--- A step in phase "falling", in this order:
---   1. Rotation. rotateUp: (a, b, c) -> (b, c, a). rotateDown: (a, b, c) -> (c, a, b).
---   2. Sideways. left / right move one column when the target column is inside the board
---      and either piece.y == 1 (the top row may slide over anything: the old game's
---      last-chance rule) or the three target cells are free.
---   3. hardDrop: the piece moves down while it "can move down", then locks on this tick
---      (see Lock; this lock counts as hard). Skip steps 4-7.
---      "Can move down" means all three cells of the piece one row lower are free.
---   4. softDrop: if it can move down: y + 1, score.softDrop, fall counter = 0;
---      otherwise rest counter += softLockTicks.
---   5. Countdown (timer levels): countdown -= level.countDownSpeed; when <= 0 the floor
---      rises: if any cell of row 1 is not a hole the game is over; otherwise every row
---      moves up one, the bottom row becomes walls, the piece moves up one row (not above
---      y == 1) and countdown = countdownStart.
---   6. Fall: fall counter += 1; when it reaches fallTicks: counter = 0 and, if the piece
---      can move down, y + 1.
---   7. Rest: if the piece cannot move down, rest counter += 1, else rest counter = 0.
---      When rest counter > lockTicks: Lock.
+-- One tick: sim.step(state, input) is a fixed sequence of named sub-steps (the functions of
+-- sim.steps, below). Phases "won" and "over" are final: step returns {} and changes nothing,
+-- tick included. Otherwise tick + 1, then, by phase:
 --
--- Lock: if any of the three cells under the piece is not a hole the game is over
--- (phase "over"). Otherwise the cells are written to the board, score.lock is called, and
--- Resolve starts on the same tick.
+--   "falling":
+--     1. rotate      2. shift      3. hardDrop  -- true: Lock (hard) and stop here
+--     4. softDrop    5. countdown  -- true: the game is over, stop here
+--     6. fall        7. rest       -- true: Lock (not hard)
+--   "clearing":  clearing -- true: settle -- false: Resolve
+--   "settling":  settling -- true: Resolve
 --
--- Resolve: result = core.resolve.round(board, level.mins).
---   * nil: if level.checkObjectives(view) is true, phase = "won". Otherwise Spawn: piece =
---     next at (x of the piece that just locked, y = 1), a new next is drawn, pieces + 1,
---     fall and rest counters = 0, phase = "falling" - all on this same tick. (A piece may
---     spawn overlapping gems; it then cannot move down and will lock into game over unless
---     the player slides it away along the top row.)
---   * a result: score.round; on timer levels countdown = countdownStart; phase =
---     "clearing" (piece = nil) for clearTicks ticks. The board already shows the cleared
---     cells as holes during this phase. Then core.gravity.apply; if anything moved, phase =
---     "settling" for settleTicks ticks; then Resolve again (the round number goes up).
+--   Lock:     lock -- true: Resolve
+--   Resolve:  resolve -- false: objectives -- false: spawn
 --
--- Phases "won" and "over" are final: step returns {} and changes nothing, tick included.
+-- So a lock, its first resolve round and the next spawn (or the win) happen on the same tick,
+-- and so do the end of a clearing phase with nothing to fall, the next round and the spawn.
+--
+-- The sub-steps (sim.steps.<name>(state, ...)). Each reads and changes only what its contract
+-- names, appends its own events to the events array it is given, in the order things happen,
+-- and returns what the sequencer needs to continue (nothing unless stated). They are exposed
+-- for tests; the game only calls sim.step. "Can move down" means all three cells of the piece
+-- one row lower are free (core.board.isFree: inside the board and a hole).
+--
+--   rotate(state, input, events)       falling. Reads input.rotateUp / rotateDown. rotateUp:
+--       cells (a, b, c) -> (b, c, a), then rotateDown: (a, b, c) -> (c, a, b); both apply when
+--       both are asked. Changes piece.cells. Events: "rotated" (dir "up", then "down").
+--   shift(state, input, events)        falling. Reads input.left / right, piece, board. left is
+--       tried first, then right: the piece moves one column when the target column is inside
+--       the board and either piece.y == 1 (the top row may slide over anything: the old game's
+--       last-chance rule) or the three target cells are free. Changes piece.x. Events:
+--       "moved" (cause "input", dx -1 or 1, dy 0) per column moved.
+--   hardDrop(state, input, events) -> true when input.hardDrop (the piece must lock now, as a
+--       hard lock, and steps 4-7 are skipped), else false and nothing happens. The piece moves
+--       down while it can move down. Changes piece.y. Events: "moved" (cause "hard", dy = the
+--       distance) only when the piece actually moved (a drop of zero rows emits nothing).
+--   softDrop(state, input, events)     falling. Reads input.softDrop. If the piece can move
+--       down: y + 1, score.softDrop, fall counter = 0, event "moved" (cause "soft", dy 1);
+--       otherwise rest counter += softLockTicks and no event.
+--   countdown(state, events) -> true when the game ended. Timer levels only (otherwise
+--       nothing, false): countdown -= level.countDownSpeed; when it is <= 0 the floor rises:
+--       if any cell of row 1 is not a hole the game is over (phase "over", piece nil, event
+--       "over" reason "floor"; returns true); otherwise every row moves up one, the bottom row
+--       becomes walls, countdown = countdownStart, event "floorRose", and the piece moves up one
+--       row unless it is at y == 1 (event "moved" cause "floor", dy -1, after "floorRose").
+--   fall(state, events)                fall counter += 1; when it reaches fallTicks: counter =
+--       0 and, if the piece can move down, y + 1 with event "moved" (cause "fall", dy 1). The
+--       fall counter is reset only here (when it reaches fallTicks, whether or not the piece
+--       moved), by a soft drop that moved the piece, and by spawn.
+--   rest(state, events) -> true when the piece must lock (rest counter > lockTicks). If the
+--       piece cannot move down, rest counter += 1, else rest counter = 0 (a piece that can move
+--       again starts resting from zero). No events.
+--   lock(state, events, hard) -> true when the piece was written to the board. If any of the
+--       three cells under the piece is not a hole the game is over: phase "over", piece nil,
+--       event "over" reason "lock" only (no "locked", no score), returns false. Otherwise the
+--       cells are written to the board, event "locked" { x, y, cells, hard }, score.lock,
+--       piece nil, spawnX = the piece's column, round = 0; returns true.
+--   resolve(state, events) -> true when the round cleared something. result =
+--       core.resolve.round(board, level.mins) (match, burn, bombs, apply: see core.resolve).
+--       nil: nothing changes, returns false. A result: round + 1, score.round, on timer levels
+--       countdown = countdownStart, phase "clearing", phaseCount 0, piece nil, event "cleared"
+--       { round, result }. The board already shows the cleared cells as holes.
+--   objectives(state, events) -> true when the level is won: level.checkObjectives(view) is
+--       true (view below). Then phase "won", piece nil, event "won". Otherwise nothing.
+--   spawn(state, events)               piece = next at (spawnX, y = 1), a new next is drawn
+--       from the generator (level.newPiece), pieces + 1, fall and rest counters = 0, phase
+--       "falling", event "spawned". (A piece may spawn overlapping gems; it then cannot move
+--       down and will lock into game over unless the player slides it away along the top row.)
+--   clearing(state, events) -> true when the clearing phase ends on this tick: phaseCount += 1,
+--       true when it reaches clearTicks. No events.
+--   settle(state, events) -> true when gems fell. core.gravity.apply(board); when anything
+--       moved: phase "settling", phaseCount 0, event "fell" { round, moves } (round = the round
+--       of the clear it follows). Nothing moved: false, no event.
+--   settling(state, events) -> true when the settling phase ends on this tick: phaseCount += 1,
+--       true when it reaches settleTicks. No events.
 --
 -- events: an array, in the order things happened on this tick, of
 --   { type = "spawned", piece = { x, y, cells } }
@@ -110,12 +149,7 @@
 -- Events are for presentation only; they are not stored in the state.
 --
 -- Details the above leaves open, as implemented:
---   * left and right on the same tick: left is tried first, then right; rotateUp and
---     rotateDown on the same tick both apply (in that order).
---   * a hard drop emits "moved" (cause "hard") only when the piece actually moved.
---   * a lock that ends the game emits only { type = "over", reason = "lock" } (no "locked")
---     and calls no score function. In "won" and "over" piece is nil.
---   * "fell" carries the round number of the clear it follows.
+--   * In "won" and "over" piece is nil.
 --   * view.board given to checkObjectives is a copy of the board.
 --   * level.map must be exactly opts.w wide, a timer level must have a numeric
 --     countDownSpeed, opts.config may only name keys of sim.defaults, and newPiece must
@@ -189,15 +223,6 @@ local function canMoveDown(state)
   return fits(state, state.piece.x, state.piece.y + 1)
 end
 
-local function spawn(state, events)
-  state.piece = { x = state.spawnX, y = 1, cells = state.next }
-  state.pieces = state.pieces + 1
-  state.next = drawPiece(state, state.pieces + 1)
-  state.fallCount, state.restCount = 0, 0
-  state.phase = "falling"
-  events[#events + 1] = { type = "spawned", piece = pieceEvent(state.piece) }
-end
-
 local function gameOver(state, events, reason)
   state.phase = "over"
   state.piece = nil
@@ -213,45 +238,65 @@ local function won(state)
                 board = board.copy(state.board) } == true
 end
 
-local function resolveRound(state, events)
-  local result = resolve.round(state.board, state.level.mins)
-  if not result then
-    if won(state) then
-      state.phase = "won"
-      state.piece = nil
-      events[#events + 1] = { type = "won" }
-    else
-      spawn(state, events)
-    end
-    return
-  end
-  state.round = state.round + 1
-  score.round(state.score, result, state.level.mins)
-  if state.level.timer then state.countdown = state.config.countdownStart end
-  state.phase = "clearing"
-  state.phaseCount = 0
-  state.piece = nil
-  events[#events + 1] = { type = "cleared", round = state.round, result = result }
-end
+-- The sub-steps of a tick (see the header). Exposed for tests; the game calls sim.step only.
+local steps = {}
+sim.steps = steps
 
-local function lock(state, events, hard)
+function steps.rotate(state, input, events)
   local p = state.piece
-  if not fits(state, p.x, p.y) then return gameOver(state, events, "lock") end
-  for i = 1, 3 do board.set(state.board, p.x, p.y + i - 1, p.cells[i]) end
-  events[#events + 1] = { type = "locked", x = p.x, y = p.y,
-                          cells = { p.cells[1], p.cells[2], p.cells[3] }, hard = hard }
-  score.lock(state.score, hard, state.board.h)
-  state.piece = nil
-  state.spawnX = p.x
-  state.round = 0
-  resolveRound(state, events)
+  if input.rotateUp then
+    p.cells = { p.cells[2], p.cells[3], p.cells[1] }
+    events[#events + 1] = { type = "rotated", dir = "up" }
+  end
+  if input.rotateDown then
+    p.cells = { p.cells[3], p.cells[1], p.cells[2] }
+    events[#events + 1] = { type = "rotated", dir = "down" }
+  end
 end
 
--- step 5: the floor rises one row.
-local function riseFloor(state, events)
+function steps.shift(state, input, events)
+  local p = state.piece
+  for _, dx in ipairs{ input.left and -1 or 0, input.right and 1 or 0 } do
+    local x = p.x + dx
+    if dx ~= 0 and x >= 1 and x <= state.board.w and (p.y == 1 or fits(state, x, p.y)) then
+      p.x = x
+      events[#events + 1] = { type = "moved", dx = dx, dy = 0, cause = "input" }
+    end
+  end
+end
+
+function steps.hardDrop(state, input, events)
+  if not input.hardDrop then return false end
+  local p = state.piece
+  local y0 = p.y
+  while canMoveDown(state) do p.y = p.y + 1 end
+  if p.y > y0 then events[#events + 1] = { type = "moved", dx = 0, dy = p.y - y0, cause = "hard" } end
+  return true
+end
+
+function steps.softDrop(state, input, events)
+  if not input.softDrop then return end
+  if canMoveDown(state) then
+    state.piece.y = state.piece.y + 1
+    score.softDrop(state.score)
+    state.fallCount = 0
+    events[#events + 1] = { type = "moved", dx = 0, dy = 1, cause = "soft" }
+  else
+    state.restCount = state.restCount + state.config.softLockTicks
+  end
+end
+
+function steps.countdown(state, events)
+  if not state.level.timer then return false end
+  state.countdown = state.countdown - state.level.countDownSpeed
+  if state.countdown > 0 then return false end
+  -- the floor rises one row
   local b = state.board
   for x = 1, b.w do
-    if board.get(b, x, 1) ~= cell.HOLE then return gameOver(state, events, "floor") end
+    if board.get(b, x, 1) ~= cell.HOLE then
+      gameOver(state, events, "floor")
+      return true
+    end
   end
   for y = 1, b.h - 1 do
     for x = 1, b.w do board.set(b, x, y, board.get(b, x, y + 1)) end
@@ -263,76 +308,92 @@ local function riseFloor(state, events)
     state.piece.y = state.piece.y - 1
     events[#events + 1] = { type = "moved", dx = 0, dy = -1, cause = "floor" }
   end
+  return false
 end
 
-local function stepFalling(state, input, events)
-  local p, config = state.piece, state.config
-
-  -- 1. rotation
-  if input.rotateUp then
-    p.cells = { p.cells[2], p.cells[3], p.cells[1] }
-    events[#events + 1] = { type = "rotated", dir = "up" }
-  end
-  if input.rotateDown then
-    p.cells = { p.cells[3], p.cells[1], p.cells[2] }
-    events[#events + 1] = { type = "rotated", dir = "down" }
-  end
-
-  -- 2. sideways
-  for _, dx in ipairs{ input.left and -1 or 0, input.right and 1 or 0 } do
-    local x = p.x + dx
-    if dx ~= 0 and x >= 1 and x <= state.board.w and (p.y == 1 or fits(state, x, p.y)) then
-      p.x = x
-      events[#events + 1] = { type = "moved", dx = dx, dy = 0, cause = "input" }
-    end
-  end
-
-  -- 3. hard drop
-  if input.hardDrop then
-    local y0 = p.y
-    while canMoveDown(state) do p.y = p.y + 1 end
-    if p.y > y0 then events[#events + 1] = { type = "moved", dx = 0, dy = p.y - y0, cause = "hard" } end
-    return lock(state, events, true)
-  end
-
-  -- 4. soft drop
-  if input.softDrop then
-    if canMoveDown(state) then
-      p.y = p.y + 1
-      score.softDrop(state.score)
-      state.fallCount = 0
-      events[#events + 1] = { type = "moved", dx = 0, dy = 1, cause = "soft" }
-    else
-      state.restCount = state.restCount + config.softLockTicks
-    end
-  end
-
-  -- 5. countdown
-  if state.level.timer then
-    state.countdown = state.countdown - state.level.countDownSpeed
-    if state.countdown <= 0 then
-      riseFloor(state, events)
-      if state.phase == "over" then return end
-    end
-  end
-
-  -- 6. fall
+function steps.fall(state, events)
   state.fallCount = state.fallCount + 1
-  if state.fallCount >= config.fallTicks then
+  if state.fallCount >= state.config.fallTicks then
     state.fallCount = 0
     if canMoveDown(state) then
-      p.y = p.y + 1
+      state.piece.y = state.piece.y + 1
       events[#events + 1] = { type = "moved", dx = 0, dy = 1, cause = "fall" }
     end
   end
+end
 
-  -- 7. rest
+function steps.rest(state, events)
   if canMoveDown(state) then
     state.restCount = 0
   else
     state.restCount = state.restCount + 1
   end
-  if state.restCount > config.lockTicks then lock(state, events, false) end
+  return state.restCount > state.config.lockTicks
+end
+
+function steps.lock(state, events, hard)
+  local p = state.piece
+  if not fits(state, p.x, p.y) then
+    gameOver(state, events, "lock")
+    return false
+  end
+  for i = 1, 3 do board.set(state.board, p.x, p.y + i - 1, p.cells[i]) end
+  events[#events + 1] = { type = "locked", x = p.x, y = p.y,
+                          cells = { p.cells[1], p.cells[2], p.cells[3] }, hard = hard }
+  score.lock(state.score, hard, state.board.h)
+  state.piece = nil
+  state.spawnX = p.x
+  state.round = 0
+  return true
+end
+
+function steps.resolve(state, events)
+  local result = resolve.round(state.board, state.level.mins)
+  if not result then return false end
+  state.round = state.round + 1
+  score.round(state.score, result, state.level.mins)
+  if state.level.timer then state.countdown = state.config.countdownStart end
+  state.phase = "clearing"
+  state.phaseCount = 0
+  state.piece = nil
+  events[#events + 1] = { type = "cleared", round = state.round, result = result }
+  return true
+end
+
+function steps.objectives(state, events)
+  if not won(state) then return false end
+  state.phase = "won"
+  state.piece = nil
+  events[#events + 1] = { type = "won" }
+  return true
+end
+
+function steps.spawn(state, events)
+  state.piece = { x = state.spawnX, y = 1, cells = state.next }
+  state.pieces = state.pieces + 1
+  state.next = drawPiece(state, state.pieces + 1)
+  state.fallCount, state.restCount = 0, 0
+  state.phase = "falling"
+  events[#events + 1] = { type = "spawned", piece = pieceEvent(state.piece) }
+end
+
+function steps.clearing(state, events)
+  state.phaseCount = state.phaseCount + 1
+  return state.phaseCount >= state.config.clearTicks
+end
+
+function steps.settle(state, events)
+  local moves = gravity.apply(state.board)
+  if #moves == 0 then return false end
+  state.phase = "settling"
+  state.phaseCount = 0
+  events[#events + 1] = { type = "fell", round = state.round, moves = moves }
+  return true
+end
+
+function steps.settling(state, events)
+  state.phaseCount = state.phaseCount + 1
+  return state.phaseCount >= state.config.settleTicks
 end
 
 function sim.new(level, opts)
@@ -365,6 +426,13 @@ function sim.new(level, opts)
   return state
 end
 
+-- Resolve: a round of clearing, else the win, else the next piece.
+local function resolveOrSpawn(state, events)
+  if steps.resolve(state, events) then return end
+  if steps.objectives(state, events) then return end
+  steps.spawn(state, events)
+end
+
 function sim.step(state, input)
   if state.phase == "won" or state.phase == "over" then return {} end
   input = input or {}
@@ -372,22 +440,21 @@ function sim.step(state, input)
   state.tick = state.tick + 1
 
   if state.phase == "falling" then
-    stepFalling(state, input, events)
-  elseif state.phase == "clearing" then
-    state.phaseCount = state.phaseCount + 1
-    if state.phaseCount >= state.config.clearTicks then
-      local moves = gravity.apply(state.board)
-      if #moves > 0 then
-        events[#events + 1] = { type = "fell", round = state.round, moves = moves }
-        state.phase = "settling"
-        state.phaseCount = 0
-      else
-        resolveRound(state, events)
-      end
+    steps.rotate(state, input, events)                            -- 1
+    steps.shift(state, input, events)                             -- 2
+    local lock, hard = steps.hardDrop(state, input, events), true -- 3
+    if not lock then
+      hard = false
+      steps.softDrop(state, input, events)                        -- 4
+      if steps.countdown(state, events) then return events end    -- 5
+      steps.fall(state, events)                                   -- 6
+      lock = steps.rest(state, events)                            -- 7
     end
+    if lock and steps.lock(state, events, hard) then resolveOrSpawn(state, events) end
+  elseif state.phase == "clearing" then
+    if steps.clearing(state, events) and not steps.settle(state, events) then resolveOrSpawn(state, events) end
   elseif state.phase == "settling" then
-    state.phaseCount = state.phaseCount + 1
-    if state.phaseCount >= state.config.settleTicks then resolveRound(state, events) end
+    if steps.settling(state, events) then resolveOrSpawn(state, events) end
   end
   return events
 end
