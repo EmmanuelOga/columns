@@ -125,4 +125,27 @@ context("fuzzer regressions: game.frame", function()
       input = harness.decode("23 +l 54") }
     assert_nil(result.failure and result.failure.message)
   end)
+
+  -- Symptom: hard drops on consecutive ticks in one column: the second piece's gems caught up
+  -- with the first one's in their streak, or sat where the first ones slid. A drop now waits
+  -- for the lock in its column to land.
+  test("hard drops in a row in one column (seed 111, game 10)", function()
+    local result = harness.run{ level = levels.load(10), opts = { h = 21, seed = 1418605320, w = 9 }, checkSeed = 1418605320,
+      input = harness.decode("2 +r 49 +l 2 +h 3 +l +h +h +h") }
+    assert_nil(result.failure and result.failure.message)
+  end)
+
+  -- Symptom: the board rose under a piece it did not push, which then rested with a long fall
+  -- slide still running: drawn two thirds of a row above its cells. The rise lands it as a
+  -- move would.
+  test("the floor rising under a piece lands it (seed 137, game 6)", function()
+    local spec = { config = { clearTicks = 2, countdownStart = 300, fallTicks = 45, lockTicks = 42, settleTicks = 12, softLockTicks = 1 },
+      countDownSpeed = 15, h = 21, matchesNeeded = 100, mins = { downDiag = 3, horz = 3, upDiag = 3, vert = 3 },
+      objective = "never", odds = { bomb = 0, burn = 0, colors = 6, obstacle = 0, stays = 6, wild = 4 }, timer = true, w = 3 }
+    spec.map = string.rep("| . . . |\n", 18) .. "| W . . |\n| a c 1 |\n| 1 5 5 |"
+    spec.legendSource = "{ W = cell.wild(), B = cell.burn(), a = cell.normal{ color = 3, selected = true }, c = cell.normal{ color = 2, selected = true } }"
+    local result = harness.run{ level = synth.build(spec), opts = synth.opts(spec, 352110819), checkSeed = 352110819,
+      input = harness.decode("8 -w +l 94 -l +l 104 -l +u-u 99") }
+    assert_nil(result.failure and result.failure.message)
+  end)
 end)

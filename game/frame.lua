@@ -270,7 +270,7 @@ local function pieceOffset(c, from, n, T, noFloor)
   local elbows, xElbows, lands
   eachTick(c, lo, n, function(_, recs)
     for _, r in ipairs(recs) do
-      if r.t == "move" and r.lands then
+      if r.lands then
         lands = lands or {}
         lands[#lands + 1] = r
       end
@@ -457,7 +457,11 @@ local function fillTick(c, tl, k)
       for _, m in ipairs(e.moves) do moves[#moves + 1] = { x = m.x, from = m.from, to = m.to } end
       recs[#recs + 1] = { t = "fell", k = k, moves = moves }
     elseif t == "floorRose" then
-      recs[#recs + 1] = { t = "rise", k = k }
+      -- (the board rising under a piece it did not push lands it, as a move would)
+      local r = { t = "rise", k = k }
+      local p = S().piece
+      if p and not locked and free(S().board, p.x, p.y + 2) and not free(S().board, p.x, p.y + 3) then r.lands = true end
+      recs[#recs + 1] = r
     elseif t == "won" then
       message(c, k, "You Won!", true)
       recs[#recs + 1] = { t = "won", k = k }
@@ -525,27 +529,29 @@ local function fillTick(c, tl, k)
       local span, most = r.h1 + r.hd, max(1, cfg.clearTicks)
       if span > most then r.h1, r.hd = r.h1 * most / span, r.hd * most / span end
       r.k0, r.span = k, r.h1 + r.hd
-      -- a lock still sliding sideways next to this column: this one's drop waits for it (the
-      -- gems would cross its corner)
+      -- a lock still sliding in this column: this one's drop waits for it to land (its gems would
+      -- cross the other one's corner or catch up with them)
       eachTick(c, k - MOTION.SIDE - MOTION.HARD - MOTION.HANDOFF, k - 1, function(_, lrecs)
         for _, L in ipairs(lrecs) do
-          if L.t == "lock" and L.h1 and L.h1 > 0 and math.abs(L.x - r.x) <= 1 and k < L.k0 + L.h1 then
-            r.k0 = max(r.k0, L.k0 + L.h1)
+          if L.t == "lock" and L.span and L.x == r.x and k < L.k0 + L.span then
+            r.k0 = max(r.k0, L.k0 + L.span)
           end
         end
       end)
-      local before = c.ev[spawned]
-      for _, L in ipairs(before or EMPTY) do
-        if L.t == "lock" and L ~= r and k - L.k0 < L.span then
-          local gx, gy = handoffOffset(L, k)
-          gx, gy = gx + L.x, gy + L.y
-          local x, y = r.x + ox, r.y + oy
-          if math.abs(gx - x) < 1 and gy + 3 > y and gy < y + 3 then
-            r.k0, r.h1, r.hd, r.span, r.follows = L.k0, L.h1, L.hd, L.span, L.k
-            r.ox, r.oy, r.dyHard = L.ox, L.oy, L.dyHard -- the same path, where its cells are from L's
+      -- (any lock still sliding where the piece is: the piece waited for it, see the frame)
+      eachTick(c, k - 2 * (MOTION.SIDE + MOTION.HARD + MOTION.HANDOFF), k - 1, function(_, lrecs)
+        for _, L in ipairs(lrecs) do
+          if L.t == "lock" and k - L.k0 < L.span then
+            local gx, gy = handoffOffset(L, k)
+            gx, gy = gx + L.x, gy + L.y
+            local x, y = r.x + ox, r.y + oy
+            if math.abs(gx - x) < 1 and gy + 3 > y and gy < y + 3 then
+              r.k0, r.h1, r.hd, r.span, r.follows = L.k0, L.h1, L.hd, L.span, L.k
+              r.ox, r.oy, r.dyHard = L.ox, L.oy, L.dyHard -- the same path, where its cells are from L's
+            end
           end
         end
-      end
+      end)
     end
   end
 

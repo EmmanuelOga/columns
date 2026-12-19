@@ -61,6 +61,15 @@ function drawcheck.events(d, events, tick, config, before)
     end
     if r then
       r.tick = tick
+      if r.kind == "lock" then
+        -- its hand-off may wait for an earlier lock in the column still sliding into place
+        local start = tick
+        for i = #d.recs, math.max(1, #d.recs - 200), -1 do
+          local q = d.recs[i]
+          if q.kind == "lock" and q.x == r.x and q.untilT > start then start = q.untilT end
+        end
+        r.untilT = start + M.HARD + M.HANDOFF
+      end
       d.recs[#d.recs + 1] = r
     end
   end
@@ -93,7 +102,7 @@ function drawcheck.check(d, state, data, T)
   local rising, handing, anyRun = false, false, false
   local rises = 0 -- the floor rises still sliding (each lifts what was there by up to a row)
   local overlapping = {} -- cells of a lock whose piece overlapped the board: they may overlap
-  local lastMove, lastSpawn = -math.huge, 0
+  local lastMove, lastSpawn, lastRise = -math.huge, 0, -math.huge
   local longest = math.max(cfg.fallTicks, cfg.clearTicks, cfg.settleTicks, M.FLOOR, M.SIDE, M.SOFT, M.HARD, M.HANDOFF, M.LAND)
   for i = #d.recs, 1, -1 do
     local r = d.recs[i]
@@ -107,7 +116,7 @@ function drawcheck.check(d, state, data, T)
         for _, m in ipairs(r.moves) do slides[m.x .. ":" .. m.to] = m end
         anyRun = true
       elseif r.kind == "rise" and age < M.FLOOR then rising, anyRun, rises = true, true, rises + 1
-      elseif r.kind == "lock" and age < M.HARD + M.HANDOFF then
+      elseif r.kind == "lock" and T < r.untilT then
         handing, anyRun = true, true
         if r.overlapped then
           for k = -1, 2 do overlapping[r.x .. ":" .. (r.y + k)] = true end
@@ -115,6 +124,7 @@ function drawcheck.check(d, state, data, T)
       elseif r.kind == "move" and age < longest then anyRun = true
       end
       if r.kind == "move" and r.tick > lastMove then lastMove = r.tick end
+      if r.kind == "rise" and r.tick > lastRise then lastRise = r.tick end
       if r.kind == "spawn" and r.tick > lastSpawn then lastSpawn = r.tick end
     end
   end
@@ -234,7 +244,9 @@ function drawcheck.check(d, state, data, T)
     -- at rest, with no slide of its own running: exactly on its cells
     local below = p.y + 3
     local rests = below > b.h or b[(below - 1) * b.w + p.x] ~= cell.HOLE
-    local still = lastMove <= lastSpawn or T - lastMove >= math.max(math.min(cfg.fallTicks, M.LAND), M.SOFT, M.SIDE, M.HARD, M.FLOOR)
+    -- (a rise under the piece lands it as a move would: its slides end within LAND)
+    local still = (lastMove <= lastSpawn or T - lastMove >= math.max(math.min(cfg.fallTicks, M.LAND), M.SOFT, M.SIDE, M.HARD, M.FLOOR))
+      and T - lastRise >= M.LAND
     if rests and still and (x1 ~= p.x or y1 ~= p.y) then
       return fmt("the piece rests at (%d, %d) and no slide runs, but it is drawn at (%.3f, %.3f)", p.x, p.y, x1, y1)
     end
