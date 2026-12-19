@@ -1,4 +1,4 @@
-require 'coreExt'
+local mathx = require 'utils.mathx'
 
 local K = {}
 local LG = love.graphics
@@ -75,7 +75,7 @@ K.update = function()
   -- playfields sizes
   K.WIDTH_BORDER = w / 30
   K.PFW = w - 2 * K.WIDTH_BORDER -- playfield width
-  K.PFH = K.PFW / math.phi       -- playfield height, golden ratio.
+  K.PFH = K.PFW / mathx.phi       -- playfield height, golden ratio.
   K.HEIGHT_BORDER = ( h - K.PFH ) / 2
 
   -- board and gems sizes. Gems are always square
@@ -100,16 +100,16 @@ K.update = function()
   }
 
   K.SINGLE.NEXT = {
-    x = K.WIDTH_BORDER + K.PFW - (7 / math.phi * K.GEM_SIZE),
+    x = K.WIDTH_BORDER + K.PFW - (7 / mathx.phi * K.GEM_SIZE),
     y = K.SINGLE.SCORE.y + K.HEIGHT_BORDER + math.min(w, h) / 16,
-    w = 7 / math.phi * K.GEM_SIZE,
+    w = 7 / mathx.phi * K.GEM_SIZE,
     h = 7 * K.GEM_SIZE,
   }
 
   K.SINGLE.STATS = {
-    x = K.WIDTH_BORDER + K.PFW - (7 / math.phi * K.GEM_SIZE),
+    x = K.WIDTH_BORDER + K.PFW - (7 / mathx.phi * K.GEM_SIZE),
     y = K.SINGLE.NEXT.y + K.SINGLE.NEXT.h + winOffset,
-    w = 7 / math.phi * K.GEM_SIZE,
+    w = 7 / mathx.phi * K.GEM_SIZE,
     h = 7 * K.GEM_SIZE,
   }
 
@@ -117,21 +117,21 @@ K.update = function()
     x = K.WIDTH_BORDER,
     y = K.HEIGHT_BORDER,
     w = ( K.PFW - K.PFH ),
-    h = ( K.PFW - K.PFH ) / math.phi * 3 / 5 ,
+    h = ( K.PFW - K.PFH ) / mathx.phi * 3 / 5 ,
   }
 
   K.SINGLE.LEVEL = {
     x = K.WIDTH_BORDER,
     y = K.SINGLE.TIMER.y + K.SINGLE.TIMER.h + winOffset,
     w = K.PFW - K.PFH,
-    h = ( K.PFW - K.PFH ) / math.phi
+    h = ( K.PFW - K.PFH ) / mathx.phi
   }
 
   K.SINGLE.INFO = {
     x = K.WIDTH_BORDER,
     y = K.SINGLE.LEVEL.y + K.SINGLE.LEVEL.h + winOffset,
     w = K.PFW - K.PFH,
-    h = ( K.PFW - K.PFH ) / math.phi
+    h = ( K.PFW - K.PFH ) / mathx.phi
   }
 
   K.SINGLE.LEVEL_NO_TIMER = { x = K.WIDTH_BORDER, y = K.SINGLE.TIMER.y, w = K.SINGLE.LEVEL.w, h = K.SINGLE.LEVEL.h }
@@ -147,7 +147,7 @@ K.update = function()
   K.TIMER = { SEGMENTS = {7, 6, 4}, MAX_TIME = 110 }
   K.TIMER.TOTAL_SEGEMENTS = K.TIMER.SEGMENTS[1] + K.TIMER.SEGMENTS[2] + K.TIMER.SEGMENTS[3]
 
-  K.PARTICLES_BASE_SIZE = 2 ^ math.ceil(math.log2(K.GEM_SIZE * 3))
+  K.PARTICLES_BASE_SIZE = 2 ^ math.ceil(mathx.log2(K.GEM_SIZE * 3))
   K.PARTICLES_INTENSITY = 0.75
   K.PARTICLES_EMISSION_TIME = 0.001
   K.PARTICLE_BUFFER_PER_CEL = 100

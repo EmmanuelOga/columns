@@ -1,6 +1,7 @@
 -- Create a sprite sheet and render gems.
 local K = require("game.constants")
 local LG = love.graphics
+local mathx = require("utils.mathx")
 local GT = require("game.render.globalTweens")
 local dashedRectangle = require("utils.love").dashedRectangle
 
@@ -25,7 +26,7 @@ end
 -- creates the gems sprite sheet, the sprite batch object and the quads.
 local function createSheet()
   local x, y
-  local sheetSize = 2 ^ math.ceil(math.log2(math.max(K.GEM_SIZE * 10, K.GEM_SIZE * (K.NUM_GEMS + 1))))
+  local sheetSize = 2 ^ math.ceil(mathx.log2(math.max(K.GEM_SIZE * 10, K.GEM_SIZE * (K.NUM_GEMS + 1))))
   print("Rendering spritesheet of size: " .. sheetSize)
 
   sheet, quads = LG.newCanvas(sheetSize, sheetSize), {}

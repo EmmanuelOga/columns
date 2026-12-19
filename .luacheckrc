@@ -22,7 +22,6 @@ globals = {
   "love",
   "SCREEN_WIDTH", "SCREEN_HEIGHT", "SCREEN_FULLSCREEN", "SCREEN_VSYNC", "SCREEN_MSAA",
   "COLUMNS_VERSION", "FADING_TIME",
-  math = { fields = { "phi", "gcd", "lcm", "log2" } },
 }
 
 -- telescope test DSL

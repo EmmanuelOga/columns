@@ -14,7 +14,6 @@ Please inspect the LICENSE file for license information.
 
 ]]--
 
-require 'coreExt'
 --require 'utils.tracer'
 
 -- the window may not get the exact size we asked for (e.g. desktop fullscreen),
