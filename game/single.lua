@@ -34,6 +34,7 @@ local rhud     = require('game.render.hudSingle').render
 local rinfo    = require('game.render.hud.info')
 local rthunder = require('game.render.thunder')
 local rscores  = require('game.render.scores')
+local rtimer   = require('game.render.hud.timer')
 
 local random = math.random
 
@@ -73,6 +74,11 @@ local function singlePlayer(levelNumber, prevScores)
 
   -- read-only access for the pause menu and the smoke test.
   function self.getState() return state end
+
+  -- what the timer window shows.
+  function self.countdown()
+    return view.countdownDisplay(state.countdown, state.config.countdownStart, K.TIMER.MAX_TIME)
+  end
 
   local keys     = input.new()
   local fx       = anim.new()
@@ -219,7 +225,7 @@ local function singlePlayer(levelNumber, prevScores)
 
     if K.SHAKE_ENABLED then quake.apply() end
     rhud({
-      time = view.countdownDisplay(state.countdown, state.config.countdownStart, K.TIMER.MAX_TIME),
+      time = self.countdown(),
       level = level,
       info = messages.info,
       next = state.next,
@@ -277,6 +283,9 @@ local function singlePlayer(levelNumber, prevScores)
     if self.scores.update(dt) then sounds.sfx("score") end
 
     if state.phase == "falling" and not view.pieceFits(state) then sounds.sfx("nonfit") end
+
+    -- the timer's alarm, while its countdown is in the red (it is a 'seq' effect: one at a time).
+    if level.timer and rtimer.isCritical(self.countdown()) then sounds.sfx("alarm") end
 
     -- wait for the "Game Over!" / "You Won!" message to leave the screen.
     if state.phase == "over" and osd.empty() then return require('game.menus.gameOver')(self) end

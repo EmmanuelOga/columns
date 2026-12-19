@@ -3,22 +3,29 @@ local LG = love.graphics
 
 local renderWindow = require('game.render.window')
 
-local sounds = require('game.sounds')
-
 local hsl = require('utils.hsl')
 local easing = require('tweener.easing')
 
 local MAX_TIME = 99.99 -- maximum time displayed.
 
+local function displayed(time)
+  if not time or time > MAX_TIME then return MAX_TIME end
+  return time
+end
+
+-- is the countdown in its last, red, segments (the alarm sounds, the window flashes)?
+local function isCritical(time)
+  return displayed(time) / MAX_TIME < (K.TIMER.SEGMENTS[1] - 1) / K.TIMER.TOTAL_SEGEMENTS
+end
+
 -- this is not really a timer, but a countdown displayer.
 -- the difference is that it can take more or less than 100 seconds to reach from 0 to 100.
 local function renderTimer(time, coords)
-  local critical = (K.TIMER.SEGMENTS[1] - 1) / K.TIMER.TOTAL_SEGEMENTS
   local segments = K.TIMER.SEGMENTS
   local totalSegments = K.TIMER.TOTAL_SEGEMENTS
   local hue, sat, lig
 
-  if not time or time > MAX_TIME then time = MAX_TIME end
+  time = displayed(time)
 
   renderWindow.render("Timer", coords, function(w, h)
     LG.setFont(K.LCD_FONT)
@@ -61,9 +68,10 @@ local function renderTimer(time, coords)
     LG.setColor(1, 1, 1)
     local t = string.format("%.2f", time); while #t < 5 do t = "0" ..t end
     LG.print(t, K.LCD_FONT:getWidth(' ') / 2, 0)
-  end, time / MAX_TIME < critical)
-
-  if time / MAX_TIME < critical then sounds.sfx("alarm") end
+  end, isCritical(time))
 end
 
-return renderTimer
+return {
+  render = renderTimer,
+  isCritical = isCritical,
+}

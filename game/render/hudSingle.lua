@@ -40,7 +40,7 @@ local function renderAll(data)
   if K.SHOW_NEXT      then renderNext(data.next, K.SINGLE.NEXT) end
 
   if data.level.timer then
-    renderTimer(data.time, K.SINGLE.TIMER)
+    renderTimer.render(data.time, K.SINGLE.TIMER)
     renderLevel(data.level, K.SINGLE.LEVEL)
     if K.SHOW_INFO then renderInfo.render(data.info, K.SINGLE.INFO) end
   else
