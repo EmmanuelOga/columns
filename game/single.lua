@@ -1,8 +1,26 @@
+-- game.single: the single player game screen.
+--
+-- It owns one core.sim state and is the only caller of sim.step; nothing here writes to the
+-- state. Everything on screen is a function of that state, of the events sim.step returned
+-- and of presentation-only animation state (game.anim, particles, messages, shake), which
+-- resetPresentation() clears so the screen can be redrawn from the state alone.
+--
+-- Time: love.update adds dt to a backlog and runs one sim tick per 1/60 s (game.input turns
+-- key presses into that tick's actions); the backlog is capped so a stall does not cause a
+-- burst of ticks. Drawing interpolates with the part of the next tick already elapsed.
 local K = require('game.constants')
 local LG = love.graphics
 
+local sim   = require('core.sim')
+local cell  = require('core.cell')
+local input = require('game.input')
+local anim  = require('game.anim')
+local view  = require('game.view')
+
 local timing = require('utils.timing')
 local sounds = require('game.sounds')
+local scoreKeeper = require('game.scoreKeeper')
+local levelLoader = require('game.levelLoader')
 
 local bt     = require('game.render.bursts')
 local osd    = require('game.render.osd')
@@ -12,101 +30,158 @@ local rboard   = require('game.render.gems.board')
 local rhud     = require('game.render.hudSingle').render
 local rinfo    = require('game.render.hud.info')
 local rthunder = require('game.render.thunder')
+local rscores  = require('game.render.scores')
 
 local random = math.random
 
+local STEP = 1 / 60     -- one sim tick
+local MAX_BACKLOG = 0.25 -- seconds of game time caught up at most after a stall
+
+-- the smoke test (tools/smoke.lua) plays with a fixed seed.
+local SMOKE_SEED = os.getenv("COLUMNS_SMOKE") == "1" and 20261218 or nil
+
+-- K.KEYS_SINGLE names -> game.input actions.
+local KEY_ACTIONS = {
+  LEFT = "left", RIGHT = "right", RUP = "rotateUp", RDOWN = "rotateDown", DOWN = "softDrop", DROP = "hardDrop",
+}
+
+local function actionFor(key)
+  for name, action in pairs(KEY_ACTIONS) do
+    if K.KEYS_SINGLE[name] == key then return action end
+  end
+end
+
+local MAX_SONG_SECONDS = 60 * 5 -- do not bore the player.
+
 local function singlePlayer(levelNumber, prevScores)
-  local over, won, fatal = false, false, false
-  local board        = require('columns.boards')({ w=K.BOARD_WIDTH, h=K.BOARD_HEIGHT })
-  local level        = require('game.levelLoader')(board, levelNumber or 1)
-  local self         = {level=level, board=board, scores=(prevScores or require('game.scoreKeeper')())}
-  local messages     = require("game.messages")()
-  local quake        = require("game.quake")()
-  local column       = level.newColumn(board)
-  local nextColumn   = level.newColumn(board)
-  local countDown    = require("game.countDown")(level.countDownSpeed)
-  local gravityTimer = timing.interval(0.1, function(dt) board.bubbleUpHoles(dt) end)
+  local level = levelLoader(levelNumber or 1)
+  if not level then error("game.single: there is no level " .. tostring(levelNumber)) end
 
-  -- on levels with timer enabled this rises the floor when x time elapses.
-  countDown.callback = function() fatal = not board.floorUp(); column.pushUp(); sounds.sfx("floor") end
+  local state = sim.new(level, { seed = SMOKE_SEED or os.time(), w = K.BOARD_WIDTH, h = K.BOARD_HEIGHT })
 
-  -- this pushes down the column, and checks for the first "collision" to play a sound.
-  local function pushDown(dt, manual)
-    local prevY, first  = column.y, column.pushDown(dt)
-    if manual and column.y > prevY then self.scores.slowDropBonus() end
-    if first then sounds.sfx("drop", random() * 0.5 + 1.5) end
+  local self = { level = level, scores = prevScores or scoreKeeper() }
+  self.scores.attach(state)
+
+  -- read-only access for the pause menu and the smoke test.
+  function self.getState() return state end
+
+  local keys     = input.new()
+  local fx       = anim.new()
+  local messages = require("game.messages")()
+  local quake    = require("game.quake")()
+  local backlog  = 0
+  local finale   -- the end of the clearing phase: { tick, cells, burn }
+  local background = level.background
+  local keyRepeat  -- LÖVE's key repeat setting before this screen
+
+  -- forget every running animation; the next draw shows the state alone.
+  function self.resetPresentation()
+    anim.reset(fx)
+    input.reset(keys)
+    quake.quake = 0
+    backlog, finale = 0, nil
   end
 
   -- a little less boredom in the endless mode. Randomize the bg every while.
   local chunkySetter
-  if self.level.number == "endless" then
-    chunkySetter = timing.interval(60 * 5, function() level.background = chunky.randomMode() end)
+  if level.number == "endless" then
+    chunkySetter = timing.interval(60 * 5, function() background = chunky.randomMode() end)
   end
 
-  -- make the column fall. Keeping it on top all the time is boring, isn't it?
-  local downTimer = timing.interval(K.COLUMN_FALL_SPEED,
-    function(_, _, elapsed)
-      if not (won or over) and not board.hasUnestableColumns() then pushDown(elapsed) end
-    end,
-    function(total, _, _, left)
-      if not (won or over) then
-        if not board.hasUnestableColumns() then column.left = left / total end -- left is time left to fall, used to make the column slide down smoothly.
-      end
-    end
-  )
+  -- info window, and the big on-screen display for the important ones.
+  self.addMessage = function(msg, high)
+    if high then osd.add(msg, function() rthunder.trigger() end) end
+    rinfo.colorReset()
+    messages.add(msg)
+  end
 
-  -- this is invoked for each gem destroyed or about to be destroyed (matched)
-  local function destroyGemCallback(x, y, b, definitive)
-    if definitive then
-      sounds.sfx("destroy")
-      if b.burn then rthunder.trigger() end
+  local function burst(c)
+    if c.y <= K.HIDDEN_LINES then return end
+    local time = state.config.clearTicks * STEP
+    local color = cell.color(c.before)
+    if color > 0 then
+      bt.explode(color, c.x, c.y - K.HIDDEN_LINES, time)
     else
-      sounds.sfx("crackers")
-    end
-
-    if bt and y > K.HIDDEN_LINES then
-      if b.color then
-        bt.explode(b.color, x, y - K.HIDDEN_LINES, K.PARTICLES_EMISSION_TIME)
-      else
-        local even_or_odd = random(2) -- let's try to emit less particles
-        for i = 1, K.NUM_GEMS do
-          if i % 2 == even_or_odd then
-            bt.explode(i, x, y - K.HIDDEN_LINES, K.PARTICLES_EMISSION_TIME / (K.NUM_GEMS * 10) )
-          end
-        end
+      local evenOrOdd = random(2) -- let's try to emit less particles
+      for i = 1, K.NUM_GEMS do
+        if i % 2 == evenOrOdd then bt.explode(i, c.x, c.y - K.HIDDEN_LINES, time / K.NUM_GEMS) end
       end
     end
   end
 
-  -- this is called once each time there are destroys > 0
-  local function destroyMatchesCallback(dt, destroys)
-    countDown.reset()
-    quake.shake(destroys * 0.1)
+  local function onCleared(e)
+    anim.cleared(fx, e, state.tick, state.config.clearTicks)
+    sounds.sfx("crackers")
+    local burned = false
+    for _, c in ipairs(e.result.cleared) do
+      if cell.kind(c.before) == "burn" then burned = true end
+      burst(c)
+    end
+    finale = { tick = state.tick + state.config.clearTicks, cells = #e.result.cleared, burn = burned }
+
+    local msgs, effects = self.scores.clearedMessages(e)
+    for _, m in ipairs(msgs) do self.addMessage(m.text, m.high) end
+    if effects.stripes then chunky.setMode("stripes"); sounds.sfx("shock") end
   end
 
-  local MAX_SONG_SECONDS = 60 * 5 -- do not bore the player.
+  local function handle(events)
+    for _, e in ipairs(events) do
+      local t = e.type
+      if t == "moved" and e.cause == "input" then
+        sounds.sfx("rotate", e.dx < 0 and 2.1 or 2.2)
+      elseif t == "rotated" then
+        sounds.sfx("rotate", 1.1)
+      elseif t == "locked" then
+        if e.hard then sounds.sfx("drop", 1.1) end
+        sounds.sfx("drop", random() * 0.5 + 1.5)
+      elseif t == "cleared" then
+        onCleared(e)
+      elseif t == "fell" then
+        anim.fell(fx, e, state.tick, state.config.settleTicks)
+      elseif t == "floorRose" then
+        sounds.sfx("floor")
+      elseif t == "won" then
+        self.addMessage("You Won!", true)
+      elseif t == "over" then
+        self.addMessage("Game Over!", true)
+      end
+    end
+  end
+
   self.onEnter = function()
-    if self.level.number == "endless" then sounds.shuffleTime = MAX_SONG_SECONDS end
-    chunky.setMode(level.background)
+    if level.number == "endless" then sounds.shuffleTime = MAX_SONG_SECONDS end
+    chunky.setMode(background)
     sounds.bgm(level.music)
     osd.clear()
-    self.scores.resume()
+    -- key repeat is game.input's job here; menus keep LÖVE's.
+    keyRepeat = love.keyboard.hasKeyRepeat()
+    love.keyboard.setKeyRepeat(false)
+    input.reset(keys) -- keys released while away (e.g. in the pause menu) are forgotten
+    backlog = 0
   end
 
   self.onExit = function()
     sounds.shuffleTime = false -- make sure shuffle gets reseted after exiting the game state.
     osd.clear()
-    self.scores.resetComboCount()
-    self.scores.pause()
+    if keyRepeat ~= nil then love.keyboard.setKeyRepeat(keyRepeat) end
   end
 
-  local renderBoard = rboard.render
   self.draw = function()
+    local alpha = backlog / STEP
+    local now = state.tick + alpha
+
     LG.push()
 
     if K.SHAKE_ENABLED then quake.apply() end
-    rhud({ time = countDown.current, level = level, info = messages.info, nextColumn = nextColumn, stats = board.stats(), danger = board.dangerous() })
-    renderBoard(board, column, K.SINGLE.BOARD.x, K.SINGLE.BOARD.y)
+    rhud({
+      time = view.countdownDisplay(state.countdown, state.config.countdownStart, K.TIMER.MAX_TIME),
+      level = level,
+      info = messages.info,
+      next = state.next,
+      stats = view.colorStats(state.board, K.NUM_GEMS),
+      danger = view.danger(state.board, K.COLUMN_HEIGHT),
+    })
+    rboard.render(state, fx, now, alpha, K.SINGLE.BOARD.x, K.SINGLE.BOARD.y)
 
     LG.setBlendMode("add")
     if K.PARTICLES_ENABLED then bt.render(K.SINGLE.BOARD.x, K.SINGLE.BOARD.y) end
@@ -116,103 +191,59 @@ local function singlePlayer(levelNumber, prevScores)
     LG.setBlendMode("add")
     osd.render()
 
-    self.scores.render(K.SINGLE.SCORE.x, K.SINGLE.SCORE.y)
+    rscores.score(self.scores.shown(), K.SINGLE.SCORE.x, K.SINGLE.SCORE.y)
     LG.pop()
   end
 
-  -- this handle the placement of the column and the switch to the next one.
-  -- if the column cannot be placed, the game is over.
-  local function checkColumnPlacement()
-    if column.laying > K.COLUMN_LAY_TIME then
-      if column.place() then
-        if column.drop then self.scores.quickDropBonus() end
-        nextColumn.x = column.x
-        column, nextColumn = nextColumn, level.newColumn(board)
-        self.scores.resetComboCount()
-      else
-        fatal = true
-      end
-    end
-  end
-
-  -- we need to call this continuosly to make combos work (can happen even if no new column is lay down)
-  -- but no need to call it every frame.
-  local scoringTimer = timing.interval(0.25, function()
-    if not (won or over) then
-      if board.hasUnestableColumns() then return end -- wait until all gems have settle down.
-      checkColumnPlacement() -- check if a reset of combo counter is needed first.
-      self.scores.findMatches()
-    end
-  end)
-
-  local dropTimer = timing.interval(1/60, function(_, _, elapsed)
-    if column.drop then for i = 1, 4 do pushDown(1) end end
-  end)
-
-  local TIMERS = {gravityTimer, downTimer, scoringTimer, chunkySetter, dropTimer}
   local UPDATABLES = {
-    osd, quake, rinfo, column, bt, rthunder, rboard, self.scores,
+    osd, quake, rinfo, bt, rthunder, rboard,
     require("game.render.gems.arrows"), require('game.render.gems.burn'), require("game.render.globalTweens")
   }
   self.update = function(dt)
-    if won or (osd.size() == 0) then chunky.setMode(level.background) end
+    if state.phase == "won" or osd.size() == 0 then chunky.setMode(background) end
 
-    for _, t in pairs(TIMERS) do if t then t(dt) end end
-    for _, u in pairs(UPDATABLES) do if u then u.update(dt) end end
-
-    -- oh-oh.
-    if not (won or over) and fatal then self.addMessage("Game Over!", true); over = true end
-    if over then
-      if osd.empty() then
-        return require('game.menus.gameOver')(self)
-      else
-        return -- EXIT POINT
-      end
+    backlog = math.min(backlog + dt, MAX_BACKLOG)
+    while backlog >= STEP do
+      backlog = backlog - STEP
+      handle(sim.step(state, input.tick(keys)))
     end
 
-    if not (won or over) and level.timer then countDown.update(dt) end
-
-    checkColumnPlacement()
-
-    -- this performs the actual destroys, the blocks have a count down to destruction that needs to be updated continuosly.
-    local destroys = board.destroyMatches(dt, destroyGemCallback)
-    if destroys > 0 then destroyMatchesCallback(dt, destroys) end
-
-    if not won and not over and not column.fits() then sounds.sfx("nonfit") end
-
-    -- when the objectives of the level are met it is time to switch to the next one.
-    if not (won or over) and not board.hasUnestableColumns() and level.checkObjectives(self) then
-      self.addMessage("You Won!", true); won = true
+    -- the cleared cells are gone: the crash, the thunder of a gem destroyer, the shake.
+    if finale and state.tick >= finale.tick then
+      sounds.sfx("destroy")
+      if finale.burn then rthunder.trigger() end
+      quake.shake(finale.cells * 0.1)
+      finale = nil
     end
-    if won then if osd.empty() then return require("game.menus.next")(self) end end
+    anim.prune(fx, state.tick)
+
+    if chunkySetter then chunkySetter(dt) end
+    for _, u in ipairs(UPDATABLES) do u.update(dt) end
+    if self.scores.update(dt) then sounds.sfx("score") end
+
+    if state.phase == "falling" and not view.pieceFits(state) then sounds.sfx("nonfit") end
+
+    -- wait for the "Game Over!" / "You Won!" message to leave the screen.
+    if state.phase == "over" and osd.empty() then return require('game.menus.gameOver')(self) end
+    if state.phase == "won" and osd.empty() then return require("game.menus.next")(self) end
   end
 
-  -- handle input.
-  love.keyboard.setKeyRepeat(true)
   self.keypressed = function(key)
     if key == 'escape' then return require('game.menus.pause')(self) end
-
-    if won or over then return end
+    if state.phase == "won" or state.phase == "over" then return end
 
     self.scores.keyPress()
-
-    if key == K.KEYS_SINGLE.DROP  then column.drop = true; sounds.sfx("drop", 1.1) end
-    if key == K.KEYS_SINGLE.RUP   then column.rotateUp(); sounds.sfx("rotate", 1.1) end
-    if key == K.KEYS_SINGLE.RDOWN then column.rotateDown(); sounds.sfx("rotate", 1.1) end
-    if key == K.KEYS_SINGLE.DOWN  then pushDown(0.1, true) end
-    if key == K.KEYS_SINGLE.LEFT  then if column.pushLeft() then sounds.sfx("rotate", 2.1) end end
-    if key == K.KEYS_SINGLE.RIGHT then if column.pushRight() then sounds.sfx("rotate", 2.2) end end
+    local action = actionFor(key)
+    if action then input.press(keys, action) end
   end
 
-  -- info window. Used by score keeper to inform things.
-  self.addMessage = function(msg, high)
-    if high then osd.add(msg, function() rthunder.trigger() end) end
-    rinfo.colorReset()
-    messages.add(msg)
+  self.keyreleased = function(key)
+    local action = actionFor(key)
+    if action then input.release(keys, action) end
   end
 
-  level.initBoard(board)
-  self.scores.setGame(self)
+  self.resetPresentation()
+  for _, m in ipairs(self.scores.startMessages()) do self.addMessage(m.text, m.high) end
 
   return self
 end

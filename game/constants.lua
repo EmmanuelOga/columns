@@ -63,8 +63,7 @@ K.update = function()
   K.VISIBLE_BOARD_HEIGHT = K.BOARD_HEIGHT - K.HIDDEN_LINES
   K.BOARD_SHAKE_OFFSET = w / 50 -- set to 0 to disable
 
-  K.COLUMN_FALL_SPEED = 0.75 -- how many seconds to wait until push down.
-  K.COLUMN_LAY_TIME = 0.7 -- how many seconds to wait until placement
+  -- fall, lock and clear timings are core.sim's (sim.defaults, in ticks).
 
   K.SHAKE_ENABLED = true
   K.PARTICLES_ENABLED = true
@@ -149,12 +148,7 @@ K.update = function()
 
   K.PARTICLES_BASE_SIZE = 2 ^ math.ceil(mathx.log2(K.GEM_SIZE * 3))
   K.PARTICLES_INTENSITY = 0.75
-  K.PARTICLES_EMISSION_TIME = 0.001
   K.PARTICLE_BUFFER_PER_CEL = 100
-
-  K.BASE_DESTROY_TIME = 1
-  K.NORMAL_DESTROY_TIME = 0.1
-  K.BURN_DESTROY_TIME = 0.05
 
   -- fonts
   K.TITLE_FONT   = LG.newFont('media/fonts/virgo.ttf', math.min(w, h) / 4)

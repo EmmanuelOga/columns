@@ -58,6 +58,10 @@ function love.keypressed(key, scancode, isrepeat)
   if state.keypressed then state = transition(state, state.keypressed(key, scancode, isrepeat)) end
 end
 
+function love.keyreleased(key, scancode)
+  if state.keyreleased then state = transition(state, state.keyreleased(key, scancode)) end
+end
+
 function love.update(dt)
   sounds.update(dt)
   chunky.update(dt)
