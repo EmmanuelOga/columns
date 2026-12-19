@@ -278,8 +278,9 @@ local function singlePlayer(levelNumber, prevScores)
     state = game.state
 
     -- the cleared cells are gone: the crash, the thunder of a gem destroyer, the shake.
-    local finale = session.takeFinale(game)
-    if finale then
+    while true do
+      local finale = session.takeFinale(game)
+      if not finale then break end
       sounds.sfx("destroy")
       if finale.burn then rthunder.trigger() end
       quake.shake(finale.cells * 0.1)

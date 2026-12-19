@@ -8,8 +8,9 @@
 --   s.fx             game.anim
 --   s.checkpoints    game.history
 --   s.recording      game.recording
---   s.finale         nil, or { tick, cells, burn }: the end of the clearing phase that started
---                    with the last "cleared" event (the crash, the thunder, the shake)
+--   s.finales        the pending ends of clearing phases, { tick, cells, burn } each, oldest
+--                    first: one per "cleared" event (the crash, the thunder, the shake). A list:
+--                    a clear can end on the tick the next one starts.
 --
 --   session.accepts(s, action)  -> whether a key press of action reaches game.input now (none
 --                                  after the level is won; only rewind after game over)
@@ -20,8 +21,9 @@
 --   session.step(s, input)      -> events: sim.step, then the checkpoint, the recording, the
 --                                  animations and the finale
 --   session.canRewind(s), session.rewind(s) -> true when it rewound
---   session.resetPresentation(s) forgets the animations and the finale
---   session.takeFinale(s)       -> the finale when its tick has come (and forgets it), else nil
+--   session.resetPresentation(s) forgets the animations and the pending finales
+--   session.takeFinale(s)       -> the oldest finale whose tick has come (and forgets it), else
+--                                  nil; call it until it returns nil
 --   session.prune(s)            drops finished animations (after the ticks of a frame)
 --   session.mark(s)             -> tick; adds a mark to the recording
 --   session.drawList(s, alpha, hidden) -> game.view.drawList for now = tick + alpha
@@ -38,7 +40,7 @@ local session = {}
 
 function session.new(level, o)
   o = o or {}
-  local s = { level = level, fx = anim.new(), finale = nil, checkpoints = history.new() }
+  local s = { level = level, fx = anim.new(), finales = {}, checkpoints = history.new() }
   s.state = sim.new(level, { seed = o.seed, w = o.w, h = o.h, config = o.config })
   history.record(s.checkpoints, s.state)
   local number = o.levelNumber
@@ -77,7 +79,7 @@ function session.step(s, actions)
       for _, c in ipairs(e.result.cleared) do
         if cell.kind(c.before) == "burn" then burned = true end
       end
-      s.finale = { tick = state.tick + state.config.clearTicks, cells = #e.result.cleared, burn = burned }
+      s.finales[#s.finales + 1] = { tick = state.tick + state.config.clearTicks, cells = #e.result.cleared, burn = burned }
     elseif e.type == "fell" then
       anim.fell(s.fx, e, state.tick, state.config.settleTicks)
     end
@@ -99,9 +101,9 @@ function session.tick(s, keys)
 end
 
 function session.takeFinale(s)
-  local f = s.finale
+  local f = s.finales[1]
   if f and s.state.tick >= f.tick then
-    s.finale = nil
+    table.remove(s.finales, 1)
     return f
   end
   return nil
@@ -110,7 +112,7 @@ end
 -- forgets the animations and the pending finales (a rewind, or the screen's own reset).
 function session.resetPresentation(s)
   anim.reset(s.fx)
-  s.finale = nil
+  s.finales = {}
 end
 
 function session.prune(s) anim.prune(s.fx, s.state.tick) end

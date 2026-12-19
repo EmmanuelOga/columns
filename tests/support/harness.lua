@@ -180,7 +180,7 @@ function harness.run(o)
         if history.count(s.checkpoints) ~= #marks then
           return fail(result, t, "rewind", history.count(s.checkpoints) .. " checkpoints after the rewind, expected " .. #marks)
         end
-        if anim.busy(s.fx) or s.finale then return fail(result, t, "rewind", "animations or the finale survived the rewind") end
+        if anim.busy(s.fx) or #s.finales > 0 then return fail(result, t, "rewind", "animations or the finale survived the rewind") end
         drawcheck.reset(dc)
         clearEnds, ghost = {}, nil
       elseif events then
@@ -212,6 +212,9 @@ function harness.run(o)
 
       -- the finale: every clear's end-of-clear effect fires on the tick its clearing phase ends
       local f = session.takeFinale(s)
+      if f and session.takeFinale(s) then
+        return fail(result, t, "finale", "two end-of-clear effects fired on tick " .. state.tick)
+      end
       local due = state.tick == before.tick + 1 and clearEnds[state.tick]
       if due then clearEnds[state.tick] = nil end
       if f and not due then
