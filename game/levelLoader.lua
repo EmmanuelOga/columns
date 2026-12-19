@@ -47,9 +47,9 @@ local function levelLoader(board, number)
     return false
   end
 
-  -- syntax errors come back as a message carrying the file name and line.
-  local chunk, message = love.filesystem.load(source)
-  if not chunk then error(message, 0) end
+  -- love.filesystem.load raises syntax errors itself; both they and runtime
+  -- errors carry the level's file name and line.
+  local chunk = love.filesystem.load(source)
   setfenv(chunk, levelEnv(board))
 
   local level = chunk()
