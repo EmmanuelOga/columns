@@ -15,8 +15,7 @@ local STORABLES = {
 K.store = function()
   local settings = {}
   for _, v in ipairs(STORABLES) do settings[v] = K[v] end
-  loader.saveTable("settings.dat", settings)
-  print("Saved settings.")
+  if loader.saveTable("settings.dat", settings) then print("Saved settings.") end
 end
 
 -- puts saved settings over the current (default) ones. A table setting is merged key by

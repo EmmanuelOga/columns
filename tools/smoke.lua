@@ -490,6 +490,13 @@ function smoke.install(game)
     for _, needed in ipairs{ "cleared", "fell", "locked", "over" } do
       if (seen[needed] or 0) == 0 then error("smoke: no '" .. needed .. "' event during the tour") end
     end
+    -- love.quit saves the settings and the window.
+    love.filesystem.remove("settings.dat"); love.filesystem.remove("screen.dat")
+    love.quit()
+    for _, name in ipairs{ "settings.dat", "screen.dat" } do
+      if not love.filesystem.getInfo(name, "file") then error("smoke: love.quit did not write " .. name) end
+    end
+    log("saving OK: love.quit wrote settings.dat and screen.dat")
     log("OK: %d steps, %d screenshots in %s", #plan, #shots, love.filesystem.getSaveDirectory())
     love.event.quit(0)
   end)

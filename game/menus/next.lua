@@ -1,6 +1,5 @@
 local K = require("game.constants")
 local LG = love.graphics
-local LF = love.filesystem
 local menus = require('game.menus')
 local loveUtils = require('utils.love')
 local chunky = require('game.render.chunky')
@@ -14,7 +13,7 @@ local function mainMenu(game)
 
   self.onEnter = function()
     chunky.setMode('interference')
-    LF.write("mlr.dat", tostring(nextLevel or game.level.number + 1))
+    require('game.progress').reach(nextLevel or game.level.number + 1)
   end
 
   if theEnd then

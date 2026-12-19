@@ -81,6 +81,13 @@ function love.keyreleased(key, scancode)
   if state.keyreleased then state = transition(state, state.keyreleased(key, scancode)) end
 end
 
+-- closing the window (or Exit) never loses the settings; a failed write is only printed.
+function love.quit()
+  K.store()
+  display.save()
+  return false
+end
+
 function love.update(dt)
   display.refresh() -- a size change love.resize did not report (e.g. right after setMode)
   sounds.update(dt)

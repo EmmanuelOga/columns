@@ -1,6 +1,5 @@
 local K = require("game.constants")
 local LG = love.graphics
-local LF = love.filesystem
 local menus = require('game.menus')
 local chunky = require('game.render.chunky')
 
@@ -13,12 +12,7 @@ local function levelMenu()
     chunky.setMode('checkers')
   end
 
-  local maxLevelReached
-  if LF.getInfo("mlr.dat", "file") then
-    local mlr = LF.read("mlr.dat"); maxLevelReached = tonumber(mlr)
-  else
-    maxLevelReached = 1
-  end
+  local maxLevelReached = require('game.progress').reached()
 
   -- the levels reached so far, from the files in levels/.
   for _, i in ipairs(levelLoader.list()) do

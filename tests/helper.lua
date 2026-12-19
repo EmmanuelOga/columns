@@ -17,6 +17,8 @@ love = {
   audio = {
     setVolume = function() end
   },
+  -- tests replace the functions they need (tests/loader_test.lua).
+  filesystem = {},
   timer = {
     -- tests can move the clock by assigning love.timer.now.
     now = 0,
