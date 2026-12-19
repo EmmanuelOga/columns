@@ -50,8 +50,39 @@ K.restore = function()
   love.audio.setVolume(K.MASTER_VOLUME)
 end
 
--- calculates the current constants
--- (some of them change with the screen height and width)
+-- the user settings (the STORABLES) at their default values. Called once, when this module
+-- loads; K.restore() then puts the saved ones over them.
+K.defaults = function()
+  K.SHAKE_ENABLED = true
+  K.PARTICLES_ENABLED = true
+  K.SHOW_FPS = false
+  K.BACKGROUND_CELL_SIZE = 2 -- 0.5 to 10
+  K.THUNDER_ENABLED = true
+
+  K.SHOW_INFO = true
+  K.SHOW_STATS = false
+  K.SHOW_NEXT = true
+
+  K.MASTER_VOLUME = 1
+  K.SFX_VOLUME = 0.4
+  K.BGM_VOLUME = 0.15
+
+  love.audio.setVolume(K.MASTER_VOLUME)
+
+  K.KEYS_SINGLE = {
+    RUP    = "up",
+    DOWN   = "down",
+    LEFT  = "left",
+    RIGHT = "right",
+    DROP  = "space",
+    RDOWN  = "lctrl",
+    REWIND = "backspace",
+  }
+end
+
+-- calculates the layout constants from SCREEN_WIDTH and SCREEN_HEIGHT (and the fonts, which
+-- are sized from them). Called again whenever the window changes size (game.display); it
+-- leaves the user settings alone.
 K.update = function()
   local w, h = SCREEN_WIDTH, SCREEN_HEIGHT
 
@@ -80,11 +111,6 @@ K.update = function()
 
   -- fall, lock and clear timings are core.sim's (sim.defaults, in ticks).
 
-  K.SHAKE_ENABLED = true
-  K.PARTICLES_ENABLED = true
-  K.SHOW_FPS = false
-  K.BACKGROUND_CELL_SIZE = 2 -- 0.5 to 10
-  K.THUNDER_ENABLED = true
 
   -- playfields sizes
   K.WIDTH_BORDER = w / 30
@@ -199,30 +225,11 @@ K.update = function()
   K.MENU_UNSELECTED_FG = {1, 1, 1, 212 / 255}
   K.MENU_SELECTED_FG_HSL = {0, 1, 0.6}
 
-  K.SHOW_INFO = true
-  K.SHOW_STATS = false
-  K.SHOW_NEXT = true
-
-  K.MASTER_VOLUME = 1
-  K.SFX_VOLUME = 0.4
-  K.BGM_VOLUME = 0.15
-
-  love.audio.setVolume(K.MASTER_VOLUME)
-
-  K.KEYS_SINGLE = {
-    RUP    = "up",
-    DOWN   = "down",
-    LEFT  = "left",
-    RIGHT = "right",
-    DROP  = "space",
-    RDOWN  = "lctrl",
-    REWIND = "backspace",
-  }
-
   -- if called multiple times this method can generate quite some garbage.
   collectgarbage("collect")
 
   return K
 end
 
+K.defaults()
 return K.update()
