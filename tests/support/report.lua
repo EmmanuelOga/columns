@@ -2,6 +2,7 @@
 --
 --   report.state(state)        the board in core.board.format's layout with the piece drawn in
 --                              (as "*" over a hole, "#" over a gem) and a line about the piece
+--   report.board(state)        the same without the last line (tick, phase, score, piece)
 --   report.events(events)      one line per event, cells described
 --   report.input(actions)      "left softDrop" ...
 --   report.coverage(stats, labels, columns) a table, one row per label
@@ -10,6 +11,12 @@ local cell = require("core.cell")
 local show = require("tests.support.show")
 
 local report = {}
+
+-- report.state without the line about tick, phase, score and piece
+function report.board(state)
+  local text = report.state(state)
+  return (string.gsub(text, "\n    tick [^\n]*$", ""))
+end
 
 function report.state(state)
   if not state then return "(no state)" end

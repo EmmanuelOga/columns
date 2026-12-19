@@ -24,13 +24,14 @@ local report     = require("tests.support.report")
 local replayer = {}
 
 local function shown(entry, lastBoard, out)
-  out[#out + 1] = string.format("-- step %d, tick %d -> %d, input: %s", entry.step, entry.from, entry.state.tick,
-    report.input(entry.input))
+  local st, p = entry.state, entry.state.piece
+  out[#out + 1] = string.format("-- step %d, tick %d -> %d, input: %s; %s, pieces %d, score %d%s", entry.step, entry.from,
+    st.tick, report.input(entry.input), st.phase, st.pieces, st.score.score, p and string.format(", piece at (%d, %d)", p.x, p.y) or "")
   if entry.rewind then out[#out + 1] = "   REWIND to tick " .. entry.state.tick end
   if entry.mark then out[#out + 1] = "   MARK at tick " .. entry.mark end
   if entry.events and #entry.events > 0 then out[#out + 1] = report.events(entry.events) end
   if entry.violation then out[#out + 1] = "   VIOLATION: " .. entry.violation end
-  local text = report.state(entry.state)
+  local text = report.board(entry.state)
   if text ~= lastBoard then
     out[#out + 1] = text
     return text
