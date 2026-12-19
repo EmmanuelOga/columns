@@ -128,6 +128,7 @@ function smoke.install(game)
   local realDraw = love.draw
   -- per skin, while perfSkin is set: the CPU time of love.draw, the draw calls, the frame time
   local perfSkin, perf = nil, {}
+  local currentStep -- the label of the step running (the plan below)
   function love.draw()
     local t0 = love.timer.getTime()
     realDraw()
@@ -138,6 +139,7 @@ function smoke.install(game)
       p.n, p.draw, p.worstDraw = p.n + 1, p.draw + spent, math.max(p.worstDraw, spent)
       p.calls, p.worstCalls = p.calls + lastStats.drawcalls, math.max(p.worstCalls, lastStats.drawcalls)
       local dt = love.timer.getDelta()
+      if dt > p.worstDt then p.worstAt = currentStep end
       p.dt, p.worstDt = p.dt + dt, math.max(p.worstDt, dt)
     end
   end
@@ -787,8 +789,8 @@ function smoke.install(game)
     for _, s in ipairs(skinsList) do
       local p = perf[s.name]
       if p and p.n > 0 then
-        log("skin %s: %d frames, love.draw average %.2f ms, worst %.2f ms; draw calls average %.1f, worst %d; frame time average %.2f ms (%.1f FPS), worst %.2f ms",
-          s.name, p.n, p.draw / p.n * 1000, p.worstDraw * 1000, p.calls / p.n, p.worstCalls, p.dt / p.n * 1000, p.n / p.dt, p.worstDt * 1000)
+        log("skin %s: %d frames, love.draw average %.2f ms, worst %.2f ms; draw calls average %.1f, worst %d; frame time average %.2f ms (%.1f FPS), worst %.2f ms (during: %s)",
+          s.name, p.n, p.draw / p.n * 1000, p.worstDraw * 1000, p.calls / p.n, p.worstCalls, p.dt / p.n * 1000, p.n / p.dt, p.worstDt * 1000, tostring(p.worstAt))
       end
     end
   end)
@@ -839,6 +841,7 @@ function smoke.install(game)
       index = index + 1
       since = since - step[1]
       log("%6.2fs  %s", clock, step[2])
+      currentStep = step[2]
       local w = step[3]()
       if type(w) == "function" then waiter = w; return end
     end
