@@ -9,12 +9,18 @@ local function optionsMenu(game)
 
   self.onEnter = function()
     chunky.setMode('fire')
+    -- highlight Rewind, the first entry (after the four titles).
+    self.selectItem(5); self.setMousePosition()
   end
 
+  local rewinds = game.scores.totals().rewinds
   self.title("")
   self.title("")
   self.title("Final Score: "..game.scores.totalScore())
-  self.title("")
+  self.title(rewinds > 0 and "Rewinds: " .. rewinds or "")
+
+  -- back to the checkpoint of the piece that ended the game (again: earlier).
+  self.add("Rewind", function() game.rewind(); return game end)
 
   self.add("Back to Menu", function()
     return require('game.menus.main')()
