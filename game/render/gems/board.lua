@@ -10,8 +10,6 @@ local dashedRectangle = require("utils.love").dashedRectangle
 local tweener = require("tweener.base")
 
 local cell  = require("core.cell")
-local board = require("core.board")
-local anim  = require("game.anim")
 local view  = require("game.view")
 
 local bgem      = require('game.render.gems.bgem')
@@ -21,10 +19,6 @@ local gemScale  = require("game.render.gems.scale")
 local gemTweens = require("game.render.gems.tweens")
 local obstacle  = require("game.render.gems.obstacle")
 local rbombs    = require("game.render.gems.bombs")
-
--- a cleared cell keeps its full size (with the destroy highlight) for this part of the
--- clearing phase, then shrinks away.
-local VANISH_HOLD = 0.6
 
 local sheet, batch, quads
 
@@ -97,45 +91,34 @@ local function addGem(c, x0, y0, bx, by, scale)
 end
 
 -- state: the core.sim state; a: game.anim; now: state.tick plus alpha, the elapsed part of
--- the next tick (0..1).
+-- the next tick (0..1). What is drawn where is game.view.drawList's decision; this only draws
+-- that list.
 local function renderBoard(state, a, now, alpha, x0, y0)
-  local b, hidden = state.board, K.HIDDEN_LINES
+  local hidden = K.HIDDEN_LINES
+  local items = view.drawList(state, a, now, alpha, hidden)
   batch:clear()
 
-  -- board, fallen cells at their sliding position
-  local drawn = {}
-  for y = hidden + 1, b.h do
-    for x = 1, b.w do
-      local c = board.get(b, x, y)
-      if c ~= cell.HOLE then
-        local row = anim.slideFrom(a, x, y, now) or y
-        addGem(c, x0, y0, x, row - hidden)
-        drawn[#drawn + 1] = { c, x, row - hidden }
-      end
+  -- the gems (the board, fallen cells sliding, cleared cells going away, the piece)
+  local pieceY, blinking, vanishing = nil, false, {}
+  for _, it in ipairs(items) do
+    local src = it.source
+    if src == "vanishing" or src == "flash" then vanishing[#vanishing + 1] = it end
+    if src == "piece" then
+      blinking = it.blink
+      if it.slot == 1 then pieceY = it.y end
+    end
+    if not it.hidden and src ~= "flash" and (src ~= "piece" or not it.blink or blink.get().now) then
+      addGem(it.cell, x0, y0, it.x, it.y - hidden, src == "vanishing" and it.scale or nil)
     end
   end
+  local piece = state.piece
+  local showPiece = pieceY and (not blinking or blink.get().now)
 
-  -- cleared cells: the board already has holes there; draw what was there going away.
-  local vanishing = anim.vanishing(a, now)
-  for _, v in ipairs(vanishing) do
-    if not v.stays and v.y > hidden then
-      local scale = 1
-      if v.p > VANISH_HOLD then scale = 1 - (v.p - VANISH_HOLD) / (1 - VANISH_HOLD) end
-      addGem(v.cell, x0, y0, v.x, v.y - hidden, scale)
-    end
-  end
-
-  -- the falling piece, sliding towards the next row
-  local piece, pieceY = state.piece, nil
-  local fits = view.pieceFits(state)
-  if piece and (fits or blink.get().now) then
-    pieceY = piece.y + view.fallProgress(state, alpha)
-    for i = 1, 3 do addGem(piece.cells[i], x0, y0, piece.x, pieceY + i - 1 - hidden) end
-
+  if showPiece then
     LG.setBlendMode("alpha")
     LG.setLineWidth(2); LG.setLineStyle("smooth")
 
-    if not fits then
+    if blinking then
       LG.setColor(GT.red(), 0, 0, 1)
     else
       LG.setColor(love.math.colorFromBytes(128, 128, 128, 255))
@@ -153,16 +136,18 @@ local function renderBoard(state, a, now, alpha, x0, y0)
   LG.draw(batch)
   LG.setBlendMode("alpha")
 
-  -- now draw the board "artifacts"
-  for _, d in ipairs(drawn) do bgem(d[1], x0, y0, d[2], d[3], true) end
-  if pieceY then
-    for i = 1, 3 do bgem(piece.cells[i], x0, y0, piece.x, pieceY + i - 1 - hidden, true) end
+  -- now draw the board "artifacts": the board's and the piece's first, then the cleared ones.
+  for _, it in ipairs(items) do
+    local src = it.source
+    if src == "board" or src == "falling" or (src == "piece" and showPiece) then
+      bgem(it.cell, x0, y0, it.x, it.y - hidden, true)
+    end
   end
   for _, v in ipairs(vanishing) do
-    if v.y > hidden then bgem(v.cell, x0, y0, v.x, v.y - hidden, true, true) end
+    if not v.hidden then bgem(v.cell, x0, y0, v.x, v.y - hidden, true, true) end
   end
 
-  rbombs(vanishing, b.w, b.h, x0, y0)
+  rbombs(vanishing, state.board.w, state.board.h, x0, y0)
 end
 
 return {
