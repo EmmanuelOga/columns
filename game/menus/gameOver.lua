@@ -20,8 +20,6 @@ local function optionsMenu(game)
     return require('game.menus.main')()
   end)
 
-  print(game.level.number)
-
   if game.level.number == "endless" then
     self.add("Play Again", function() return require('game.single')("endless") end)
   else

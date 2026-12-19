@@ -1,7 +1,6 @@
 local K = require("game.constants")
 local gems = require "columns.gems"
 local dynArray = require "utils.dynArray"
-local ipairs = ipairs
 
 local function board(data)
   assert(data.w and data.h, "board requires both w and h")
