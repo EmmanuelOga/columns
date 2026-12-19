@@ -17,6 +17,13 @@ PATH: "/Applications/love.app/Contents/MacOS/love .")
 
 The window can be resized; F11 or alt+return toggle fullscreen on any screen.
 
+Rewind. Hold BACKSPACE (rebindable in Change Keys) and time runs backwards: the
+pieces go back up, clears come back, the score rolls down. It starts at half
+speed, reaches normal speed after a second and doubles every second after that
+(up to 64x), so a whole level can be taken back to its first tick. Let go and the
+game goes on from that moment, with the same pieces coming as before. It works
+from the game over screen too (not after a level is won).
+
 Development
 -----------
 
@@ -40,17 +47,27 @@ game can be played and checked headless:
 * tests/support/invariants.lua checks every tick from outside (integer state,
   valid cells, events that explain the board exactly, the rules of the core.sim
   header, score, countdown, phases); tests/support/drawcheck.lua checks that what
-  the board renderer draws (game.view.drawList) matches the state and the running
-  animations.
+  is drawn (game/frame.lua) matches the state and the events of the ticks before.
+* Everything on screen is game.frame's data for a time T (a real number of ticks):
+  a pure function of the timeline and T, with no clock, global or math.random, so
+  the renderers only draw it and rewinding is moving T backwards. The harness
+  (tests/support/harness.lua) checks it is the same frame whatever was drawn before
+  (scrubbing, a fresh cache, a rewind and the same inputs), that frames going back
+  are the ones drawn going forward, and that nothing jumps between two frames
+  except at a spawn, a rotation, game over or a new row of the rising floor
+  (tests/support/framecheck.lua bisects the time between frames to find a jump).
 * core/timeline.lua keeps a game's whole history (the inputs and a keyframe every
   60 ticks) and gives back the exact state and events of any past tick; the game
-  (game/session.lua) plays on it and a rewind truncates it. Its property tests are
+  (game/session.lua) moves its playhead over it and a release of the rewind key
+  truncates it. Its property tests are
   in tests/core/timeline_test.lua; lua tools/timeline_bench.lua measures scrubbing,
   random access and memory per minute of play.
 * mise run fuzz -- [--seconds N] [--seed N] [--level L|synth] [--verbose] plays
   real levels, variants of them and synthetic levels through game.session (what
-  the game screen drives) with play-like inputs, rewinds and trips back to any
-  tick, compares the timeline's past states with what was played, checks every tick,
+  the game screen drives) with play-like inputs, the rewind key held for random
+  lengths, frames of other lengths, slow and fast motion and trips back to any
+  tick, compares the timeline's past states with what was played, checks every
+  frame (FRAMEDEBUG=1 shows where two frames that should be equal differ),
   shrinks a failure and writes a reproduction (default
   $TMPDIR/columns-fuzz-failures, or --out DIR). It ends with a coverage table.
 * The game records every level it plays (game/recording.lua) into the save
@@ -70,16 +87,19 @@ ignored, takes screenshots, and exits 0 on success or 1 with a traceback on any
 Lua error. Games use a fixed seed in smoke mode; level 1 is played with scripted
 key presses until gems clear and fall, and the run fails if the sim reported no
 'cleared', 'fell', 'locked' or 'over' event, if the pause screen shows no stats,
-or if the countdown of a timer level does not move. It also rewinds level 1 with
-the rewind key (the piece count and board must match the piece's spawn, and the same
-pieces must come again), with the pause menu's Rewind, and from the game over
-menu (the game must be back in play). It uses its own save directory, so your settings are not touched;
+or if the countdown of a timer level does not move. It also holds the rewind key
+in level 1 (T must go back faster and faster, the frames drawn going back must be
+the ones drawn going forward, the release must resume at the playhead and the same
+pieces must come again), holds it back to the level's first tick, presses MARK
+while rewinding, checks the pause and game over menus have no Rewind entry and
+rewinds out of game over. It logs the cost of every game.frame call (while
+playing and while rewinding) and the frame rate. It uses its own save directory, so your settings are not touched;
 the screenshots land there, on macOS in
 ~/Library/Application Support/LOVE/lovely-columns-smoke.
-It presses the MARK key once and replays the saved recording headless (same
-final state, no invariant violated). It also resizes the window to 1024x600 and back during play and in the pause menu
+It presses the MARK key and replays the saved recording headless (same final
+state, no invariant violated, both marks there). It also resizes the window to 1024x600 and back during play and in the pause menu
 (the sim state must stay the same), toggles fullscreen on and off once (logged as
 SKIPPED if the window manager does not switch within 5 s), sends synthetic mouse
-hover, wheel and click events to a long menu, and checks that a clear emitted
+hover, wheel and click events to a long menu, and checks that a clear drew
 particles, that every background was drawn through its texture and that love.quit
 writes the settings. With each screenshot it logs love.graphics.getStats().
