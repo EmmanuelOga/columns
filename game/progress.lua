@@ -6,7 +6,7 @@ local progress = {}
 
 -- the highest level number reached (1 when nothing was saved).
 function progress.reached()
-  local saved = LF.getInfo("mlr.dat", "file") and tonumber(LF.read("mlr.dat"))
+  local saved = LF.getInfo("mlr.dat", "file") and tonumber((LF.read("mlr.dat"))) -- (read also returns the size)
   return saved or 1
 end
 
