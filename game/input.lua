@@ -1,7 +1,6 @@
 -- game.input: turns key-down / key-up notifications into the one-shot actions core.sim takes
--- per tick (left, right, rotateUp, rotateDown, softDrop, hardDrop), plus "rewind", which is
--- the game screen's (it must be taken out before the actions go to sim.step). Pure: no love calls, so
--- it can be unit tested. Key repeat lives here, counted in ticks, so it is the same at any
+-- per tick (left, right, rotateUp, rotateDown, softDrop, hardDrop). Pure: no love calls, so it
+-- can be unit tested. (The rewind key is not an action: game.session handles it.) Key repeat lives here, counted in ticks, so it is the same at any
 -- frame rate.
 --
 --   local keys = input.new()
@@ -16,7 +15,7 @@
 --   * every press acts on a later tick, even when the key is released before that tick
 --     (presses are queued; one queued press of an action is used per tick);
 --   * rotateUp, rotateDown and hardDrop act once per press;
---   * left, right, softDrop and rewind also repeat while held: the first repeat comes
+--   * left, right and softDrop also repeat while held: the first repeat comes
 --     REPEAT_DELAYS[action] (default REPEAT_DELAY) ticks after the press, then one every
 --     REPEAT_RATE[action] ticks;
 --   * left and right held together: only the most recently pressed one repeats. When it is
@@ -25,10 +24,10 @@
 local input = {}
 
 input.REPEAT_DELAY = 10
-input.REPEAT_DELAYS = { rewind = 20 } -- a tap held a little long should not rewind twice
-input.REPEAT_RATE = { left = 3, right = 3, softDrop = 2, rewind = 8 }
+input.REPEAT_DELAYS = {}
+input.REPEAT_RATE = { left = 3, right = 3, softDrop = 2 }
 
-input.ACTIONS = { "left", "right", "rotateUp", "rotateDown", "softDrop", "hardDrop", "rewind" }
+input.ACTIONS = { "left", "right", "rotateUp", "rotateDown", "softDrop", "hardDrop" }
 
 local OPPOSITE = { left = "right", right = "left" }
 

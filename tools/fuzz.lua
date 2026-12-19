@@ -1,8 +1,9 @@
 -- The fuzzer: plays many games headless (plain Lua, no love) through game.session, exactly as
--- the game screen drives it, with input policies that resemble play, and checks every tick
--- (tests/support/harness.lua: the invariants, rewinds and trips back to any tick, the timeline's
--- at() and events() against what was played, backwards scrubs, the drawn list, the finale,
--- snapshots).
+-- the game screen drives it, with input policies that resemble play (holding the rewind key for
+-- random lengths, frames of other lengths, other playback rates, trips back), and checks every
+-- frame (tests/support/harness.lua: the invariants, the release of the rewind key, the
+-- timeline's at() and events() against what was played, backwards scrubs, what game.frame
+-- draws, its purity, reversal symmetry and continuity, the sounds of clears, snapshots).
 -- On a violation it shrinks the game's input, writes a reproduction and exits 1.
 --
 --   mise run fuzz                          20 seconds from seed 1
@@ -14,7 +15,7 @@
 --   --seed N        starting seed (default 1)          --level L    only level L (a number,
 --   --verbose, -v   one line per game                                endless or synth)
 --   --out DIR       where reproductions go (default $FUZZ_OUT, else $TMPDIR/columns-fuzz-failures)
---   --max-ticks N   ticks per game at most (default 15000)
+--   --max-ticks N   frames per game at most (default 15000)
 --   --shrink N      seconds spent shrinking a failure at most (default 120)
 --   --quiet         no coverage table
 --
@@ -93,7 +94,7 @@ end
 local function play(game, stats, inputs)
   return harness.run{ level = game.level, opts = game.opts, checkSeed = game.seed, stats = stats,
                       maxTicks = args.maxTicks, input = inputs,
-                      driver = not inputs and policy.driver(game.g, game.style, { travel = true }) or nil }
+                      driver = not inputs and policy.driver(game.g, game.style, { timeTravel = true }) or nil }
 end
 
 local function kindOf(f) return f.kind .. ":" .. (string.match(f.message, "^([%w%-]+):") or "") end
@@ -107,7 +108,7 @@ local function reproduction(game, failure, inputs, shrunkFrom, runs)
   end
   local lines = {
     "-- fuzz failure (" .. failure.kind .. "): " .. string.gsub(failure.message, "\n", "\n-- "),
-    string.format("-- fuzz seed %d, game %d, level %s, style %s; fails at input tick %d of %d (shrunk from %d ticks in %d runs)",
+    string.format("-- fuzz seed %d, game %d, level %s, style %s; fails at frame %d of %d (shrunk from %d frames in %d runs)",
       args.seed, game.index, game.label, game.style, failure.tick, #inputs, shrunkFrom, runs),
     "-- reproduce: lua <this file> from the repository root, or paste into a test.",
     'package.path = "./?.lua;" .. package.path',
@@ -129,13 +130,13 @@ local started
 
 local function onFailure(game, result, ticksBefore)
   local f = result.failure
-  say("found after %.1f s, in game %d, after %d ticks of fuzzing", os.clock() - started, game.index, ticksBefore + f.tick)
-  say("FAILURE in game %d (level %s, seed %d, style %s) at input tick %d: [%s] %s", game.index, game.label, game.seed,
+  say("found after %.1f s, in game %d, after %d frames of fuzzing", os.clock() - started, game.index, ticksBefore + f.tick)
+  say("FAILURE in game %d (level %s, seed %d, style %s) at frame %d: [%s] %s", game.index, game.label, game.seed,
     game.style, f.tick, f.kind, f.message)
   local inputs = {}
   for t = 1, f.tick do inputs[t] = result.inputs[t] end
   local kind = kindOf(f)
-  say("shrinking %d ticks (at most %d s) ...", #inputs, args.shrink)
+  say("shrinking %d frames (at most %d s) ...", #inputs, args.shrink)
   local shrunk, runs = prop.shrinkSequence(inputs, function(candidate)
     local r = play(game, nil, candidate)
     return r.failure ~= nil and kindOf(r.failure) == kind
@@ -148,18 +149,21 @@ local function onFailure(game, result, ticksBefore)
   local fh = io.open(path, "w")
   if fh then fh:write(text); fh:close() end
   say("%s", text)
-  say("shrunk to %d ticks in %d runs; reproduction written to %s", #shrunk, runs, path)
+  say("shrunk to %d frames in %d runs; reproduction written to %s", #shrunk, runs, path)
 end
 
 local COLUMNS = {
-  { "games", "games" }, { "ticks", "ticks" }, { "pieces", "pieces" }, { "clears", "clears" },
+  { "games", "games" }, { "frames", "frames" }, { "ticks", "ticks" }, { "pieces", "pieces" }, { "clears", "clears" },
   { "cascades", "cascades" }, { "bombChains", "bombchain" }, { "bombsFired", "bombs" }, { "burns", "burns" },
   { "floorRises", "floorrise" }, { "rewinds", "rewinds" }, { "rewinds_clearing", "rw-clear" },
-  { "rewinds_settling", "rw-settl" }, { "rewinds_over", "rw-over" }, { "over_lock", "over-lock" },
+  { "rewinds_settling", "rw-settl" }, { "rewinds_over", "rw-over" }, { "releases", "releases" },
+  { "rewound", "rewound" }, { "replays", "replays" }, { "rates", "rates" }, { "over_lock", "over-lock" },
   { "over_floor", "over-flr" }, { "wins", "wins" }, { "selectedCleared", "selected" }, { "pinnedCleared", "pinned" },
   { "staysLost", "stays" }, { "wildsCleared", "wilds" }, { "obstaclesCleared", "obstacles" },
   { "multiDir", "multidir" }, { "snapshotChecks", "snapshots" }, { "travels", "travels" },
-  { "travels_clearing", "tr-clear" }, { "travels_over", "tr-over" }, { "atChecks", "at-checks" }, { "scrubChecks", "scrubs" },
+  { "atChecks", "at-checks" }, { "scrubChecks", "scrubs" }, { "symmetryChecks", "symmetry" },
+  { "replayChecks", "replay-chk" }, { "purityChecks", "purity" }, { "freshChecks", "fresh" },
+  { "continuityChecks", "continuity" },
 }
 
 local stats, labels = {}, {}
@@ -199,5 +203,5 @@ end
 stats.all = total
 labels[#labels + 1] = "all"
 if not args.quiet then say("%s", report.coverage(stats, labels, COLUMNS)) end
-say("fuzz OK: seed %d, %d games, %d ticks in %.1f s (%.1f games/s, %.0f ticks/s), no violation", args.seed, games, ticks,
+say("fuzz OK: seed %d, %d games, %d frames in %.1f s (%.1f games/s, %.0f frames/s), no violation", args.seed, games, ticks,
   elapsed, games / elapsed, ticks / elapsed)

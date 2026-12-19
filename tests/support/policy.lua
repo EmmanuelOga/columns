@@ -4,17 +4,19 @@
 -- like a player looking at the screen.
 --
 --   policy.driver(g, style, opts) -> driver     style: "player", "chaos", "rewinder", "idle", "mixed"
---     opts.travel = true: also trips back in time, "<n" (n ticks back, n < 300, any tick: the
---     timeline truncated anywhere), at random moments, in every phase but "won". Without it
---     the driver makes exactly the choices it made before trips existed (tools/golden.lua
---     relies on that).
+--     opts.timeTravel = true: the rewind key is held for random lengths at random moments
+--     (taps, holds of a second or two, long holds that reach far back or to tick 0), in every
+--     phase but "won", and after game over; now and then frames of other lengths ("~x" ticks:
+--     a slow or stuttering frame rate) and other playback rates ("*x": slow motion, fast
+--     forward), and trips back in time ("<n" ticks back at once). Without it the driver makes
+--     exactly the choices it made before (tools/golden.lua relies on that).
 --   policy.STYLES
 --
 -- Behaviours, mixed by style: doing nothing (short and long), long holds of left / right /
 -- soft drop (key repeat), bursts of rotation, hard drops, soft-drop holds, column-targeting play
 -- (picks the column and rotation that clears most or keeps the pile low, walks the piece there
 -- and drops it: it builds runs and plays long games), random key mashing, and rewinds at random
--- moments: taps and holds (repeating), during clearing and settling, and after game over.
+-- moments: taps and holds, during clearing and settling, and after game over.
 
 local cell  = require("core.cell")
 local board = require("core.board")
@@ -96,7 +98,7 @@ local WEIGHTS = {
   idle     = { target = 1,  idle = 12, hold = 1, burst = 0, hard = 0, soft = 1, mash = 0, rewind = 1, travel = 1 },
 }
 
--- travel last, and weighing nothing without opts.travel: the other draws stay as they were.
+-- travel last, and weighing nothing without opts.timeTravel: the other draws stay as they were.
 local function choose(g, weights, travel)
   local total = 0
   for name, w in pairs(weights) do if name ~= "travel" or travel then total = total + w end end
@@ -112,8 +114,30 @@ local ALL = { "left", "right", "rotateUp", "rotateDown", "softDrop", "hardDrop",
 
 local function trip(g) return { "<" .. g:int(1, 299) } end
 
+-- holding the rewind key: a tap, a second or two, or long (at the top speed a long hold goes
+-- back thousands of ticks, often to tick 0)
+local function rewindHold(g, q)
+  local r = g:int(1, 10)
+  local n
+  if r <= 4 then n = g:int(1, 8) elseif r <= 8 then n = g:int(9, 150) else n = g:int(151, 700) end
+  hold(q, "rewind", n)
+end
+
+-- a burst of frames that are not one tick long, or a change of the playback rate
+local function timing(g, q)
+  if g:oneIn(2) then
+    local dt = g:pick{ 0.25, 0.5, 0.75, 1.5, 2, 3, 0.1 }
+    for _ = 1, g:int(5, 120) do q[#q + 1] = { "~" .. dt } end
+  else
+    q[#q + 1] = { "*" .. g:pick{ 0.5, 0.25, 2, 3, 1 } }
+    idle(q, g:int(10, 200))
+    q[#q + 1] = { "*1" }
+  end
+end
+
 function policy.driver(g, style, opts)
-  local travel = opts and opts.travel
+  local timeTravel = opts and opts.timeTravel
+  local travel = timeTravel
   local weights = WEIGHTS[style] or WEIGHTS.mixed
   local queue, head = {}, 1
   local overs, lastPieces = 0, nil
@@ -126,7 +150,10 @@ function policy.driver(g, style, opts)
       overs = overs + 1
       if overs > overLimit then return false end
       idle(q, g:int(0, 90))
-      if travel and g:oneIn(3) then q[#q + 1] = trip(g); return q end
+      if timeTravel then
+        if g:oneIn(4) then q[#q + 1] = trip(g) else rewindHold(g, q) end
+        return q
+      end
       if g:oneIn(3) then hold(q, "rewind", g:int(2, 80)) else q[#q + 1] = tap("rewind") end
       return q
     end
@@ -134,7 +161,7 @@ function policy.driver(g, style, opts)
       -- clearing or settling: wait, or rewind in the middle of it
       if g:oneIn(style == "rewinder" and 3 or 25) then
         idle(q, g:int(0, 20))
-        if travel and g:bool() then q[#q + 1] = trip(g) else q[#q + 1] = tap("rewind") end
+        if timeTravel then rewindHold(g, q) else q[#q + 1] = tap("rewind") end
       else
         idle(q, g:int(1, 10))
       end
@@ -189,9 +216,10 @@ function policy.driver(g, style, opts)
       table.sort(release)
       q[#q + 1] = release
     elseif what == "travel" then
-      q[#q + 1] = trip(g)
+      if g:oneIn(3) then q[#q + 1] = trip(g) else timing(g, q) end
     elseif what == "rewind" then
-      if g:oneIn(4) then hold(q, "rewind", g:int(2, 120)) else q[#q + 1] = tap("rewind") end
+      if timeTravel then rewindHold(g, q)
+      elseif g:oneIn(4) then hold(q, "rewind", g:int(2, 120)) else q[#q + 1] = tap("rewind") end
     end
     return q
   end

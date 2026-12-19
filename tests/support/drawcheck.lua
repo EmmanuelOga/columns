@@ -1,115 +1,204 @@
--- tests.support.drawcheck: what the board renderer draws (game.view.drawList) against the sim
--- state and the animations the events started. Pure; used by the fuzzer and the replayer.
+-- tests.support.drawcheck: what game.frame says is drawn, against the sim state and an
+-- independent record of the events. Pure; used by the fuzzer (the harness), the replayer and
+-- the tests.
 --
 --   local d = drawcheck.new(hidden)        hidden: K.HIDDEN_LINES (0)
---   drawcheck.reset(d)                     level start or a rewind: nothing may be animated
---   drawcheck.events(d, events, tick, config)   after each sim.step: the animations the events
---                                          must start (an independent record, not game.anim)
---   drawcheck.check(d, state, items, now) -> nil or a description. items = view.drawList(...)
---                                          for time now (state.tick plus a part of a tick)
+--   drawcheck.events(d, events, tick, config)   after each sim.step: what the events start
+--   drawcheck.truncate(d, t)               the timeline was truncated at t: forget later ticks
+--   drawcheck.check(d, state, data, T) -> nil or a description. data = game.frame data at T,
+--                                          state = the sim state at tick data.tick
 --
 -- What is checked:
---   * every non-hole board cell below the hidden rows is drawn exactly once, as itself, at its
---     row ("board") or above it while a fall it took part in is still animated ("falling");
+--   * every non-hole board cell below the hidden rows is drawn exactly once, as itself, for
+--     its row: on it, or near it while something that moves board gems is running (a fall
+--     after a clear: between the rows it fell from and to; the floor rising: up to a row
+--     below; a lock's hand-off: within a few cells); exactly on it when nothing runs;
 --   * a vanishing or flashing gem is drawn exactly for the cells a still-running clear took
---     away (or took a stay from), and a vanishing gem never over a board gem;
---   * when no animation runs the list is exactly the board plus the piece;
---   * the piece: its three cells in order, in its column, within one row below its simulated
---     row, never sliding into the floor or another gem (unless the sim itself overlaps it);
---   * no two drawn gems overlap (same column, less than a row apart).
+--     away (or took a stay from), as the cell it was, a vanishing gem never over a board gem;
+--   * the piece: its three cells in order and one under the other, near its column and row;
+--     blinking exactly when the sim has it overlapping the board; drawn exactly on its cells
+--     when it rests and none of its slides runs (frame.MOTION);
+--   * no two drawn gems overlap (the piece too, unless the sim itself has it overlapping), and
+--     nothing is drawn below the floor (but the new bottom row while the floor rises);
+--   * when no animation of any kind runs, the drawn gems are exactly the board plus the piece.
 
-local cell = require("core.cell")
+local cell  = require("core.cell")
+local frame = require("game.frame")
 
 local drawcheck = {}
 
 local fmt = string.format
+local M = frame.MOTION
+local EPS = 1e-9
 
 function drawcheck.new(hidden)
-  return { hidden = hidden or 0, clears = {}, falls = {} }
+  return { hidden = hidden or 0, recs = {}, config = nil, overlapAt = {}, spawnAt = {} }
 end
 
-function drawcheck.reset(d)
-  d.clears, d.falls = {}, {}
-end
-
-function drawcheck.events(d, events, tick, config)
+-- records: { tick, kind, ... } in tick order. before (optional): the state before the step; a
+-- lock of a piece that overlapped the board then is marked, its gems may overlap while they
+-- slide into place (what the sim itself overlapped)
+function drawcheck.events(d, events, tick, config, before)
+  d.config = config
+  local bp = before and before.piece
+  if bp then
+    for k = 0, 2 do
+      if before.board[(bp.y + k - 1) * before.board.w + bp.x] ~= cell.HOLE then d.overlapAt[tick] = true end
+    end
+  end
+  for _, e in ipairs(events) do if e.type == "spawned" then d.spawnAt[tick] = true end end
+  local overlapped = drawcheck.overlappedLately(d, tick)
   for _, e in ipairs(events) do
-    if e.type == "cleared" then
-      d.clears[#d.clears + 1] = { start = tick, duration = config.clearTicks, cells = e.result.cleared }
-    elseif e.type == "fell" then
-      d.falls[#d.falls + 1] = { start = tick, duration = config.settleTicks, moves = e.moves }
+    local t = e.type
+    local r
+    if t == "cleared" then r = { kind = "clear", cells = e.result.cleared }
+    elseif t == "fell" then r = { kind = "fell", moves = e.moves }
+    elseif t == "floorRose" then r = { kind = "rise" }
+    elseif t == "locked" then r = { kind = "lock", x = e.x, y = e.y, hard = e.hard, overlapped = overlapped }
+    elseif t == "moved" then r = { kind = "move", cause = e.cause, dx = e.dx, dy = e.dy }
+    elseif t == "spawned" then r = { kind = "spawn" }
+    elseif t == "rotated" then r = { kind = "rotate" }
+    end
+    if r then
+      r.tick = tick
+      d.recs[#d.recs + 1] = r
     end
   end
 end
 
-local function active(a, now) return now >= a.start and now < a.start + a.duration end
-
-local function where(it) return fmt("%s %s at (%d, %.3f)", it.source, cell.describe(it.cell), it.x, it.y) end
-
-function drawcheck.check(d, state, items, now)
-  local b, hidden = state.board, d.hidden
-  -- what must be animated now
-  local vanish, slides, any = {}, {}, false
-  for _, c in ipairs(d.clears) do
-    if active(c, now) then
-      for _, e in ipairs(c.cells) do vanish[e.x .. ":" .. e.y] = e; any = true end
-    end
+-- the piece overlapped the board on tick n or shortly before, since its spawn (its slides
+-- may carry that on)
+function drawcheck.overlappedLately(d, n)
+  for k = n, n - (M.SIDE + M.HARD + M.HANDOFF), -1 do
+    if d.overlapAt[k] then return true end
+    if d.spawnAt[k] then return false end
   end
-  for _, f in ipairs(d.falls) do
-    if active(f, now) then
-      for _, m in ipairs(f.moves) do slides[m.x .. ":" .. m.to] = m; any = true end
-    end
-  end
+  return false
+end
 
-  local seen, pieceItems, gems = {}, {}, {}
-  for _, it in ipairs(items) do
-    local key = it.x .. ":" .. (it.source == "falling" and "" or it.y)
-    if it.source == "board" or it.source == "falling" then
-      local y = it.row
-      if it.source == "falling" then
-        local m = slides[it.x .. ":" .. tostring(y)]
-        if not m then return "drawn falling gem with no running fall behind it: " .. where(it) end
-        if not (it.y >= m.from and it.y <= m.to) then
-          return string.format("falling gem drawn at %.3f, outside its fall %d -> %d: %s", it.y, m.from, m.to, where(it))
+function drawcheck.truncate(d, t)
+  for k in pairs(d.overlapAt) do if k > t then d.overlapAt[k] = nil end end
+  for k in pairs(d.spawnAt) do if k > t then d.spawnAt[k] = nil end end
+  local recs = d.recs
+  while #recs > 0 and recs[#recs].tick > t do recs[#recs] = nil end
+end
+
+local function where(it) return fmt("%s %s at (%.3f, %.3f)", it.source, cell.describe(it.cell), it.x, it.y) end
+
+function drawcheck.check(d, state, data, T)
+  local b, hidden, cfg = state.board, d.hidden, state.config
+  local n = data.tick
+  -- what runs now, from the records of ticks <= n
+  local vanish, slides = {}, {}
+  local rising, handing, anyRun = false, false, false
+  local overlapping = {} -- cells of a lock whose piece overlapped the board: they may overlap
+  local lastMove, lastSpawn = -math.huge, 0
+  local longest = math.max(cfg.fallTicks, cfg.clearTicks, cfg.settleTicks, M.FLOOR, M.SIDE, M.SOFT, M.HARD, M.HANDOFF, M.LAND)
+  for i = #d.recs, 1, -1 do
+    local r = d.recs[i]
+    if r.tick <= n then
+      local age = T - r.tick
+      if r.tick < n - 2 * longest - 2 then break end
+      if r.kind == "clear" and age < cfg.clearTicks then
+        for _, e in ipairs(r.cells) do vanish[e.x .. ":" .. e.y] = e end
+        anyRun = true
+      elseif r.kind == "fell" and age < cfg.settleTicks then
+        for _, m in ipairs(r.moves) do slides[m.x .. ":" .. m.to] = m end
+        anyRun = true
+      elseif r.kind == "rise" and age < M.FLOOR then rising, anyRun = true, true
+      elseif r.kind == "lock" and age < M.HARD + M.HANDOFF then
+        handing, anyRun = true, true
+        if r.overlapped then
+          for k = -1, 2 do overlapping[r.x .. ":" .. (r.y + k)] = true end
         end
-      elseif y ~= it.y then
-        return "board gem drawn off its row " .. tostring(y) .. ": " .. where(it)
-      elseif slides[it.x .. ":" .. y] then
-        return "a gem that is still falling is drawn at rest: " .. where(it)
+      elseif r.kind == "move" and age < longest then anyRun = true
       end
-      key = it.x .. ":" .. y
+      if r.kind == "move" and r.tick > lastMove then lastMove = r.tick end
+      if r.kind == "spawn" and r.tick > lastSpawn then lastSpawn = r.tick end
+    end
+  end
+
+  local seen, pieceItems, solid, cleared = {}, {}, {}, {}
+  for _, it in ipairs(data.gems) do
+    local src = it.source
+    if src == "board" or src == "falling" then
+      local y, col = it.row, it.col
+      local key = col .. ":" .. y
+      if src == "falling" then
+        local m = slides[key]
+        if not m then return "drawn falling gem with no running fall behind it: " .. where(it) end
+        local low = m.to + (rising and 1 or 0) + EPS
+        if not (it.y >= m.from - EPS and it.y <= low) then
+          return fmt("falling gem drawn at %.3f, outside its fall %d -> %d: %s", it.y, m.from, m.to, where(it))
+        end
+        if it.x ~= col then return "falling gem drawn off its column: " .. where(it) end
+      else
+        local dx, dy = it.x - col, it.y - y
+        if slides[key] then return "a gem that is still falling is drawn as resting: " .. where(it) end
+        if handing then
+          if math.abs(dx) > 2 or dy < -b.h or dy > 1 + EPS then return "board gem drawn far from its cell: " .. where(it) end
+        elseif rising then
+          if dx ~= 0 or dy < -EPS or dy > 1 + EPS then return "board gem drawn off its row while the floor rises: " .. where(it) end
+        elseif dx ~= 0 or dy ~= 0 then
+          return "board gem drawn off its cell (" .. key .. "): " .. where(it)
+        end
+      end
       if seen[key] then return "board cell drawn twice: " .. where(it) end
       seen[key] = true
-      if y <= hidden or y > b.h then return "gem drawn outside the shown board: " .. where(it) end
-      if b[(y - 1) * b.w + it.x] ~= it.cell then
-        return fmt("drawn %s where the board has %s at (%d, %d)", where(it), cell.describe(b[(y - 1) * b.w + it.x]), it.x, y)
+      if y <= hidden or y > b.h or col < 1 or col > b.w then return "gem drawn outside the shown board: " .. where(it) end
+      if b[(y - 1) * b.w + col] ~= it.cell then
+        return fmt("drawn %s where the board has %s at (%d, %d)", where(it), cell.describe(b[(y - 1) * b.w + col]), col, y)
       end
-      gems[#gems + 1] = it
-    elseif it.source == "vanishing" or it.source == "flash" then
-      if not it.hidden then
-        local e = vanish[key]
-        if not e then return "drawn " .. where(it) .. " with no running clear of that cell" end
-        if e.before ~= it.cell then return "vanishing gem drawn as another cell: " .. where(it) end
-        if (it.source == "flash") ~= (e.after ~= cell.HOLE) then return "a cleared cell drawn as " .. where(it) end
-        if seen["v" .. key] then return "cleared cell drawn twice: " .. where(it) end
-        seen["v" .. key] = true
-        if it.source == "vanishing" then
-          if not (it.scale >= 0 and it.scale <= 1) then return "vanishing gem scale " .. tostring(it.scale) end
-          if b[(it.y - 1) * b.w + it.x] ~= cell.HOLE then return "vanishing gem drawn over a board gem: " .. where(it) end
-          gems[#gems + 1] = it
-        end
-      end
-    elseif it.source == "piece" then
+      if not overlapping[key] then solid[#solid + 1] = it end
+    elseif src == "vanishing" or src == "flash" then
+      if not it.hidden then cleared[#cleared + 1] = it end
+    elseif src == "piece" then
       pieceItems[#pieceItems + 1] = it
     else
-      return "unknown drawn source " .. tostring(it.source)
+      return "unknown drawn source " .. tostring(src)
+    end
+  end
+
+  -- the cleared cells drawn: each for one cell of a running clear, on it exactly first, else the
+  -- nearest one it can be (a lock's hand-off or the floor rising move it)
+  local function claim(it, exact)
+    local best, bestD
+    for _, c in pairs(vanish) do
+      if c.before == it.cell and not seen["v" .. c.x .. ":" .. c.y] then
+        local dx, dy = it.x - c.x, it.y - c.y
+        local ok
+        if exact then ok = dx == 0 and dy == 0
+        else ok = math.abs(dx) <= (handing and 2 or 0) + EPS and dy <= (rising and 1 or 0) + EPS and -dy <= (handing and b.h or 0) + EPS end
+        local dist = math.abs(dx) + math.abs(dy)
+        if ok and (not best or dist < bestD) then best, bestD = c, dist end
+      end
+    end
+    return best
+  end
+  local pending = {}
+  for pass = 1, 2 do
+    for _, it in ipairs(pass == 1 and cleared or pending) do
+      local e = claim(it, pass == 1)
+      if not e and pass == 1 then
+        pending[#pending + 1] = it
+      elseif not e then
+        return "drawn " .. where(it) .. " with no running clear of that cell"
+      else
+        if (it.source == "flash") ~= (e.after ~= cell.HOLE) then return "a cleared cell drawn as " .. where(it) end
+        seen["v" .. e.x .. ":" .. e.y] = true
+        if it.source == "vanishing" then
+          if not (it.scale >= 0 and it.scale <= 1) then return "vanishing gem scale " .. tostring(it.scale) end
+          if b[(e.y - 1) * b.w + e.x] ~= cell.HOLE then return "vanishing gem drawn over a board gem: " .. where(it) end
+        end
+      end
     end
   end
 
   for i = 1, b.w * b.h do
     local y = math.ceil(i / b.w)
-    if y > hidden and b[i] ~= cell.HOLE and not seen[(i - (y - 1) * b.w) .. ":" .. y] then
-      return fmt("board cell (%d, %d) %s is not drawn", i - (y - 1) * b.w, y, cell.describe(b[i]))
+    local x = i - (y - 1) * b.w
+    if y > hidden and b[i] ~= cell.HOLE and not seen[x .. ":" .. y] then
+      return fmt("board cell (%d, %d) %s is not drawn", x, y, cell.describe(b[i]))
     end
   end
   for key, e in pairs(vanish) do
@@ -118,40 +207,65 @@ function drawcheck.check(d, state, items, now)
 
   -- the piece
   local p = state.piece
+  local overlaps = false
+  local waits = false -- right after a spawn on the tick of a lock, the piece may wait for the lock's gems
+  for _, r in ipairs(d.recs) do
+    -- (a piece waits while the gems of a lock still slide where it is: a lock since shortly
+    -- before its spawn)
+    local slide = M.SIDE + M.HARD + M.HANDOFF
+    if r.kind == "lock" and r.tick <= lastSpawn and lastSpawn - r.tick <= slide and T - r.tick < slide then waits = true end
+  end
   if not p then
     if #pieceItems > 0 then return "a piece is drawn while the sim has none" end
+  elseif #pieceItems == 0 and waits then
+    p = nil
   else
     if #pieceItems ~= 3 then return #pieceItems .. " piece cells drawn" end
-    local overlaps = false
     for k = 0, 2 do if b[(p.y + k - 1) * b.w + p.x] ~= cell.HOLE then overlaps = true end end
-    local y1 = pieceItems[1].y
+    local x1, y1 = pieceItems[1].x, pieceItems[1].y
     for k, it in ipairs(pieceItems) do
-      if it.x ~= p.x then return "piece drawn in column " .. it.x .. ", the sim has " .. p.x end
       if it.cell ~= p.cells[k] then return "piece cell " .. k .. " drawn as another cell" end
-      if it.y ~= y1 + k - 1 then return "piece cells drawn apart" end
+      if it.x ~= x1 or math.abs(it.y - (y1 + k - 1)) > EPS then return "piece cells drawn apart" end
       if (it.blink == true) ~= overlaps then return "piece blinking is " .. tostring(it.blink) .. " but overlapping is " .. tostring(overlaps) end
     end
-    if y1 < p.y or y1 >= p.y + 1 then return fmt("piece drawn at row %.3f, the sim has it at %d", y1, p.y) end
-    if y1 > p.y and not overlaps then
-      local below = p.y + 3
-      if below > b.h or b[(below - 1) * b.w + p.x] ~= cell.HOLE then
-        return fmt("piece drawn sliding into %s at row %.3f", below > b.h and "the floor" or "a gem", y1)
+    if math.abs(x1 - p.x) > 3 then return fmt("piece drawn in column %.3f, the sim has %d", x1, p.x) end
+    if y1 < p.y - 3 - EPS or y1 > p.y + 1 + EPS then return fmt("piece drawn at row %.3f, the sim has it at %d", y1, p.y) end
+    -- at rest, with no slide of its own running: exactly on its cells
+    local below = p.y + 3
+    local rests = below > b.h or b[(below - 1) * b.w + p.x] ~= cell.HOLE
+    local still = lastMove <= lastSpawn or T - lastMove >= math.max(math.min(cfg.fallTicks, M.LAND), M.SOFT, M.SIDE, M.HARD, M.FLOOR)
+    if rests and still and (x1 ~= p.x or y1 ~= p.y) then
+      return fmt("the piece rests at (%d, %d) and no slide runs, but it is drawn at (%.3f, %.3f)", p.x, p.y, x1, y1)
+    end
+    -- a piece that overlapped the board a moment ago may still be drawn sliding out of it
+    local recently = drawcheck.overlappedLately(d, n)
+    if not overlaps and not recently then for _, it in ipairs(pieceItems) do solid[#solid + 1] = it end end
+  end
+
+  if not anyRun and T == math.floor(T) then
+    for _, it in ipairs(data.gems) do
+      if it.source ~= "board" and it.source ~= "piece" then return "drawn " .. where(it) .. " with no animation running" end
+      if it.source == "board" and (it.x ~= it.col or it.y ~= it.row) then return "drawn " .. where(it) .. " off its cell with no animation running" end
+    end
+    if p and (pieceItems[1].x ~= p.x or pieceItems[1].y ~= p.y) and not overlaps then
+      return fmt("with no animation running the piece is drawn at (%.3f, %.3f), the sim has (%d, %d)", pieceItems[1].x, pieceItems[1].y, p.x, p.y)
+    end
+  end
+
+  -- nothing overlaps, nothing below the floor
+  for _, it in ipairs(solid) do
+    if it.y > b.h + (rising and 1 or 0) + EPS then return "gem drawn below the floor: " .. where(it) end
+  end
+  table.sort(solid, function(a, c) if a.x ~= c.x then return a.x < c.x end return a.y < c.y end)
+  for i = 1, #solid do
+    local a = solid[i]
+    for j = i + 1, #solid do
+      local c = solid[j]
+      if c.x - a.x >= 1 - 1e-6 then break end
+      if math.abs(c.y - a.y) < 1 - 1e-6 and math.abs(c.x - a.x) < 1 - 1e-6 then
+        return "drawn gems overlap: " .. where(a) .. " and " .. where(c)
       end
     end
-    if not overlaps then for _, it in ipairs(pieceItems) do gems[#gems + 1] = it end end
-  end
-
-  if not any then
-    for _, it in ipairs(items) do
-      if it.source ~= "board" and it.source ~= "piece" then return "drawn " .. where(it) .. " with no animation running" end
-    end
-  end
-
-  -- nothing overlaps
-  table.sort(gems, function(a, c) if a.x ~= c.x then return a.x < c.x end return a.y < c.y end)
-  for i = 2, #gems do
-    local a, c = gems[i - 1], gems[i]
-    if a.x == c.x and c.y - a.y < 1 - 1e-9 then return "drawn gems overlap: " .. where(a) .. " and " .. where(c) end
   end
   return nil
 end

@@ -1,65 +1,71 @@
 -- game.session: the part of the game screen (game/single.lua) that is not drawing, sound or
--- love: the game's core.timeline, the rewind, the presentation animations the events start, the
--- pending end-of-clear effect and the recording of the game. Pure (no love), so the fuzzer
--- (tools/fuzz.lua) and the replayer (tools/replay.lua) drive exactly what the game drives.
+-- love: the game's core.timeline, the playhead and its playback rate, the rewind key, the
+-- recording of the game. Pure (no love), so the fuzzer (tools/fuzz.lua), the replayer
+-- (tools/replay.lua) and the tests drive exactly what the game drives.
+--
+-- The playhead. s.T is a real number of ticks: its integer part is a tick of the timeline, its
+-- fraction the progress towards the next tick. s.rate is the signed playback rate (1 = normal
+-- speed). Each frame session.advance moves T by dticks * rate. Going forward at the head of
+-- the timeline, every integer boundary T crosses takes one sim step with that tick's input
+-- (game.input sampled once per tick), so any forward rate steps the right number of ticks.
+-- Going backward nothing is stepped or forgotten: T moves into the recorded past (never below
+-- 0). In the final phases ("won", "over") the head stops and T runs on past it ("this long
+-- after the end": the end-of-game animations need the time).
+--
+-- The rewind key. While it is held the rate is -rewindSpeed(held), held = ticks of real time
+-- since the press: session.REWIND.START (half speed) at first, doubling every
+-- REWIND.DOUBLING ticks (1x after a second, 2x after two ...) up to REWIND.MAX; T stops at 0.
+-- On release play resumes from the playhead: the timeline is truncated at floor(T) (the future
+-- after it is forgotten, logged in the recording as "the game went back to that tick"), T keeps
+-- its fraction (a frame depends only on the ticks up to floor(T), so nothing on screen moves),
+-- game.input's state is reset (keys pressed while rewinding never reach the game), and the
+-- rate ramps back from 0 to the set rate over REWIND.RAMP ticks. The acceleration starts over
+-- on the next press. There is no rewind after the level is won; from game over the game comes
+-- back to life.
 --
 --   local s = session.new(level, { seed, w, h, config, levelNumber, version })
---   s.timeline       core.timeline: the game and its whole history
---   s.state          the live core.sim state, timeline.state(s.timeline) (replaced by a rewind:
---                    always read it through s). Read only.
---   s.fx             game.anim
---   s.recording      game.recording
---   s.finales        the pending ends of clearing phases, { tick, cells, burn } each, oldest
---                    first: one per "cleared" event (the crash, the thunder, the shake). A list:
---                    a clear can end on the tick the next one starts.
---
---   session.accepts(s, action)  -> whether a key press of action reaches game.input now (none
---                                  after the level is won; only rewind after game over)
---   session.tick(s, keys)       -> events, rewound, actions. One tick of the screen: game.input's actions;
---                                  a rewind when asked for (and possible), else a step unless
---                                  the rewind key is held (the game waits). events is nil when no
---                                  step was taken; actions is what game.input gave this tick.
---   session.step(s, input)      -> events: timeline.step, then the recording, the animations
---                                  and the finale. In "won" and "over" nothing happens ({}).
---   session.canRewind(s)        -> false after the level is won
---   session.rewindTarget(s)     -> the tick one rewind goes back to (see below), nil when won
---   session.rewind(s)           -> true when it rewound: session.travel(s, rewindTarget(s))
---   session.travel(s, t)        the game goes back to tick t (0 <= t <= head) and the future is
---                                  forgotten (timeline.truncate); recorded; presentation reset
---   session.resetPresentation(s) forgets the animations and the pending finales
---   session.takeFinale(s)       -> the oldest finale whose tick has come (and forgets it), else
---                                  nil; call it until it returns nil
---   session.prune(s)            drops finished animations (after the ticks of a frame)
---   session.mark(s)             -> tick; adds a mark to the recording
---   session.drawList(s, alpha, hidden) -> game.view.drawList for now = tick + alpha
---
--- What one rewind does: it goes back to the tick on which a piece spawned (tick 0 for the
--- first piece), found with timeline.pieces and timeline.spawnTick:
---   * the current piece has been in play for more than GRACE_TICKS ticks, or the phase is
---     "clearing", "settling" or "over": back to the tick the current (latest) piece spawned;
---   * otherwise (pressed again right after a rewind, or right after a piece appeared) back to
---     the spawn of the piece before it, so repeated rewinds walk back piece by piece;
---   * at the first piece it restarts the first piece: a rewind always goes somewhere;
---   * from "over", a piece that appeared on top of the pile is no use (it would lock into game
---     over again within a moment), so the rewind goes to the piece before it.
--- The future after that tick is forgotten (no redo). Phase "won" is final: no rewind.
+--   s.timeline, s.state (the live state at the head; replaced by a truncate: read it through s),
+--   s.recording, s.T, s.rate
+--   s.rewinds, s.rewound      presses of the rewind key, ticks of game time rewound in total
+--   s.lost                    ticks played in futures a rewind forgot
+--   session.advance(s, dticks, keys, hooks) -> steps   one frame: dticks ticks of real time
+--                             (dt * 60). steps = { { tick, actions, events }, ... } the sim
+--                             steps taken. hooks (tests): before(state, actions) and
+--                             after(state, actions, events) around each step, and
+--                             actions(tick, actions) -> the actions to use instead
+--   session.step(s, actions) -> events   one tick at the head: timeline.step and the recording
+--   session.setRate(s, r)     the rate when the rewind key is not held (slow motion, fast
+--                             forward; negative plays the past backwards without stepping)
+--   session.startRewind(s) -> pressed     the rewind key went down (false after a win)
+--   session.stopRewind(s, keys) -> tick   it went up: truncate at floor(T), reset keys
+--   session.rewinding(s), session.canRewind(s), session.accepts(s, action) (a game action)
+--   session.rewindSpeed(held), session.rewindDistance(h0, h1)   the curve
+--   session.travel(s, t)      the game goes back to tick t at once (T = t, truncate): the
+--                             replayer and the harness
+--   session.mark(s) -> tick   the MARK key: the playhead's tick, in the recording and the notes
+--   session.frame(s, options) -> game.frame data at the playhead
 
-local cell      = require("core.cell")
-local board     = require("core.board")
 local timeline  = require("core.timeline")
 local input     = require("game.input")
-local anim      = require("game.anim")
-local view      = require("game.view")
 local recording = require("game.recording")
+local frame     = require("game.frame")
+
+local min, max, floor = math.min, math.max, math.floor
 
 local session = {}
 
--- how long (ticks) a piece may have been in play for a rewind to go to the piece before it.
-session.GRACE_TICKS = 30
+session.REWIND = {
+  START = 0.5,     -- the rate as the key goes down (times normal speed)
+  DOUBLING = 60,   -- ticks of holding that double it
+  MAX = 64,        -- the fastest
+  RAMP = 15,       -- ticks for the rate to come back from 0 to 1 after a release
+}
+local R = session.REWIND
 
 function session.new(level, o)
   o = o or {}
-  local s = { level = level, fx = anim.new(), finales = {} }
+  local s = { level = level, T = 0, rate = 1, target = 1, ramp = nil, isRewinding = false, held = 0,
+              rewinds = 0, rewound = 0, lost = 0, notes = {}, frames = frame.new() }
   s.timeline = timeline.new(level, { seed = o.seed, w = o.w, h = o.h, config = o.config })
   s.state = timeline.state(s.timeline)
   local number = o.levelNumber
@@ -68,108 +74,133 @@ function session.new(level, o)
   return s
 end
 
-function session.accepts(s, action)
-  local phase = s.state.phase
-  if phase == "won" then return false end
-  if phase == "over" then return action == "rewind" end
-  return true
+-- the rewind speed after the key was held for held ticks (a positive number of times normal)
+function session.rewindSpeed(held)
+  return min(R.MAX, R.START * 2 ^ (held / R.DOUBLING))
 end
+
+-- ticks of game time the playhead goes back while the key is held from h0 to h1 ticks
+local LN2 = math.log(2)
+local CAP = R.DOUBLING * math.log(R.MAX / R.START) / LN2 -- held ticks when MAX is reached
+local function area(h) -- integral of rewindSpeed from 0 to h
+  if h <= CAP then return R.START * R.DOUBLING / LN2 * (2 ^ (h / R.DOUBLING) - 1) end
+  return area(CAP) + R.MAX * (h - CAP)
+end
+function session.rewindDistance(h0, h1) return area(h1) - area(h0) end
 
 function session.canRewind(s) return s.state.phase ~= "won" end
+function session.rewinding(s) return s.isRewinding end
 
--- whether the piece that spawned at tick t appeared overlapping gems already on the board.
-local function buried(tl, t)
-  local snapshot = timeline.at(tl, t)
-  local p = snapshot.piece
-  if not p then return false end
-  for i = 0, 2 do
-    if not board.isFree(snapshot.board, p.x, p.y + i) then return true end
-  end
-  return false
+-- whether a key press of a game action reaches game.input now
+function session.accepts(s, action)
+  if s.isRewinding or action == nil then return false end
+  local phase = s.state.phase
+  return phase ~= "won" and phase ~= "over"
 end
 
-function session.rewindTarget(s)
-  local state, tl = s.state, s.timeline
-  if state.phase == "won" then return nil end
-  local n = timeline.pieces(tl)
-  if n > 1 and state.phase == "falling" and state.tick - timeline.spawnTick(tl, n) <= session.GRACE_TICKS then
-    n = n - 1
-  end
-  if n > 1 and state.phase == "over" and buried(tl, timeline.spawnTick(tl, n)) then n = n - 1 end
-  return timeline.spawnTick(tl, n)
+function session.setRate(s, r)
+  s.target, s.ramp = r, nil
+end
+
+-- forget the future after tick t (t < head)
+local function cut(s, t)
+  local tl = s.timeline
+  local head = timeline.head(tl)
+  if t >= head then return end
+  s.lost = s.lost + head - t
+  timeline.truncate(tl, t)
+  s.state = timeline.state(tl)
+  recording.travel(s.recording, t)
+  local notes = s.notes
+  while #notes > 0 and notes[#notes].tick > t do notes[#notes] = nil end
 end
 
 function session.travel(s, t)
-  timeline.truncate(s.timeline, t)
-  s.state = timeline.state(s.timeline)
-  recording.travel(s.recording, t)
-  session.resetPresentation(s)
+  cut(s, t)
+  s.T = t
 end
 
-function session.rewind(s)
-  local t = session.rewindTarget(s)
-  if not t then return false end
-  session.travel(s, t)
+function session.startRewind(s)
+  if s.isRewinding or not session.canRewind(s) then return false end
+  s.isRewinding, s.held = true, 0
+  s.rewindFrom = min(s.T, timeline.head(s.timeline))
+  s.rewinds = s.rewinds + 1
+  s.rate = -session.rewindSpeed(0)
   return true
+end
+
+function session.stopRewind(s, keys)
+  if not s.isRewinding then return nil end
+  s.isRewinding = false
+  local head = timeline.head(s.timeline)
+  local at = min(s.T, head)
+  s.rewound = s.rewound + max(0, s.rewindFrom - at)
+  local t = floor(at)
+  cut(s, t)
+  if keys then input.reset(keys) end
+  s.ramp, s.rate = 0, 0
+  return t
 end
 
 function session.step(s, actions)
   if timeline.final(s.timeline) then return {} end
   local events = timeline.step(s.timeline, actions)
-  local state = s.state
   recording.step(s.recording, actions)
-  for _, e in ipairs(events) do
-    if e.type == "cleared" then
-      anim.cleared(s.fx, e, state.tick, state.config.clearTicks)
-      local burned = false
-      for _, c in ipairs(e.result.cleared) do
-        if cell.kind(c.before) == "burn" then burned = true end
-      end
-      s.finales[#s.finales + 1] = { tick = state.tick + state.config.clearTicks, cells = #e.result.cleared, burn = burned }
-    elseif e.type == "fell" then
-      anim.fell(s.fx, e, state.tick, state.config.settleTicks)
-    end
-  end
   return events
 end
 
-function session.tick(s, keys)
-  local actions = input.tick(keys)
-  local rewind = actions.rewind
-  actions.rewind = nil -- not a sim action
-  if rewind and session.canRewind(s) then
-    session.rewind(s)
-    return nil, true, actions
-  elseif not input.held(keys, "rewind") then -- the game waits while the rewind key is down
-    return session.step(s, actions), false, actions
+function session.advance(s, dticks, keys, hooks)
+  local steps = {}
+  if dticks ~= dticks or dticks <= 0 then return steps end -- (NaN too)
+  local tl = s.timeline
+  if s.isRewinding then
+    local h0, h1 = s.held, s.held + dticks
+    s.held = h1
+    s.rate = -session.rewindSpeed(h1)
+    s.T = max(0, s.T - session.rewindDistance(h0, h1))
+    return steps
   end
-  return nil, false, actions
-end
-
-function session.takeFinale(s)
-  local f = s.finales[1]
-  if f and s.state.tick >= f.tick then
-    table.remove(s.finales, 1)
-    return f
+  local dist
+  if s.ramp then
+    local r0, r1 = s.ramp, min(R.RAMP, s.ramp + dticks)
+    dist = s.target * ((r1 * r1 - r0 * r0) / (2 * R.RAMP) + (dticks - (r1 - r0)))
+    if r1 < R.RAMP then s.ramp, s.rate = r1, s.target * r1 / R.RAMP else s.ramp, s.rate = nil, s.target end
+  else
+    dist, s.rate = s.target * dticks, s.target
   end
-  return nil
+  if dist < 0 then
+    s.T = max(0, s.T + dist)
+    return steps
+  end
+  local T = s.T + dist
+  while not timeline.final(tl) and T >= timeline.head(tl) + 1 do
+    local actions = keys and input.tick(keys) or {}
+    if hooks and hooks.actions then actions = hooks.actions(timeline.head(tl) + 1, actions) end
+    if hooks and hooks.before then hooks.before(s.state, actions) end
+    local events = session.step(s, actions)
+    steps[#steps + 1] = { tick = s.state.tick, actions = actions, events = events }
+    if hooks and hooks.after then hooks.after(s.state, actions, events) end
+  end
+  s.T = T
+  return steps
 end
-
--- forgets the animations and the pending finales (a rewind, or the screen's own reset).
-function session.resetPresentation(s)
-  anim.reset(s.fx)
-  s.finales = {}
-end
-
-function session.prune(s) anim.prune(s.fx, s.state.tick) end
 
 function session.mark(s)
-  recording.mark(s.recording, s.state.tick)
-  return s.state.tick
+  local tick = min(floor(s.T), timeline.head(s.timeline))
+  recording.mark(s.recording, tick)
+  local notes, i = s.notes, #s.notes + 1
+  while i > 1 and notes[i - 1].tick > tick do i = i - 1 end -- sorted by tick, stable
+  table.insert(notes, i, { tick = tick, text = "Marked tick " .. tick .. " for review" })
+  return tick
 end
 
-function session.drawList(s, alpha, hidden)
-  return view.drawList(s.state, s.fx, s.state.tick + alpha, alpha, hidden)
+-- the frame at the playhead. options as for game.frame; rate, rewinding and notes are the
+-- session's.
+function session.frame(s, options)
+  local o = {}
+  for k, v in pairs(options or {}) do o[k] = v end
+  o.rate, o.rewinding, o.notes = s.rate, s.isRewinding, s.notes
+  return frame.at(s.frames, s.timeline, s.T, o)
 end
 
 return session
