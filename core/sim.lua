@@ -1,0 +1,109 @@
+-- core.sim: the whole game as one state table advanced by one function on a fixed tick.
+--
+--   sim.new(level, opts)     -> state
+--   sim.step(state, input)   -> events          (mutates state; one call == one tick)
+--   sim.snapshot(state)      -> snapshot        (independent deep copy, plain data)
+--   sim.restore(snapshot)    -> state           (independent copy; the snapshot stays usable)
+--
+-- Determinism: the state after N steps is a pure function of (level, opts, the N inputs).
+-- Everything the simulation needs to continue lives in the state table as plain data
+-- (numbers, strings, booleans, tables of those) - no closures, no upvalue state - so a
+-- snapshot taken at any tick and replayed with the same inputs gives the same result.
+-- level is NOT part of the snapshot: it is immutable configuration; sim keeps a reference
+-- in state.level and snapshot/restore carry that reference over without copying it.
+--
+-- opts = { seed = integer (default 1), w = 9, h = 21, config = { overrides of sim.defaults } }
+--
+-- sim.defaults (ticks; the caller runs 60 ticks per second):
+--   fallTicks      = 45    a falling piece moves down one row every fallTicks ticks
+--   lockTicks      = 42    a resting piece locks when it has rested for MORE than lockTicks ticks
+--   softLockTicks  = 6     a soft drop on a resting piece adds this much to the rest counter
+--   clearTicks     = 30    how long the "clearing" phase lasts
+--   settleTicks    = 12    how long the "settling" phase lasts
+--   countdownStart = 6600  timer levels: the countdown restarts from here
+--
+-- level (new format; the level files are ported to it in this phase):
+--   mins            = { vert, horz, upDiag, downDiag }   see core.match
+--   timer           = boolean, countDownSpeed = number subtracted from the countdown per tick
+--   map, legend     = optional ASCII board for core.board.parse (placed at the bottom)
+--   newPiece(ctx)   -> { top, middle, bottom } cells. ctx = { index = n (1 for the first
+--                      piece), cells = three normal gems of random colours already drawn
+--                      from the state's generator, random = function(n) -> 1..n and
+--                      function() -> [0,1) drawing from the same generator }.
+--                      It must be a pure function of ctx: no upvalue state, no math.random
+--                      ("first piece has a wildcard" is ctx.index == 1). Optional; the
+--                      default returns ctx.cells.
+--   checkObjectives(view) -> true when the level is won. view = { levelMatches, matches,
+--                      score, pieces, selectedCount, board }. Must be pure. Optional.
+--   Presentation fields (name, message, music, background, number) are ignored here.
+--
+-- state (read-only for everyone but sim):
+--   tick       number of steps taken
+--   phase      "falling" | "clearing" | "settling" | "won" | "over"
+--   board      core.board
+--   piece      { x = x, y = y, cells = { top, middle, bottom } } while falling, else nil.
+--              It occupies (x, y), (x, y + 1), (x, y + 2).
+--   next       { top, middle, bottom }: the piece that spawns next
+--   pieces     how many pieces have been spawned (1 right after sim.new)
+--   seed       generator state (core.rng)
+--   score      core.score table
+--   countdown  timer levels only (nil otherwise)
+--   level, config
+--   plus whatever private counters sim needs (plain data only)
+--
+-- sim.new: board from level.map (or empty), no gravity applied; the first piece is drawn
+-- (three colours, then level.newPiece), then the next one; the piece spawns at
+-- x = floor(w / 2 + 0.5), y = 1; tick = 0; phase = "falling".
+--
+-- input = nil or a table of booleans: left, right, rotateUp, rotateDown, softDrop,
+-- hardDrop. Each true value is ONE action on this tick; key repeat is the caller's job.
+--
+-- A step in phase "falling", in this order:
+--   1. Rotation. rotateUp: (a, b, c) -> (b, c, a). rotateDown: (a, b, c) -> (c, a, b).
+--   2. Sideways. left / right move one column when the target column is inside the board
+--      and either piece.y == 1 (the top row may slide over anything: the old game's
+--      last-chance rule) or the three target cells are free.
+--   3. hardDrop: the piece moves down while it "can move down", then locks on this tick
+--      (see Lock; this lock counts as hard). Skip steps 4-7.
+--      "Can move down" means all three cells of the piece one row lower are free.
+--   4. softDrop: if it can move down: y + 1, score.softDrop, fall counter = 0;
+--      otherwise rest counter += softLockTicks.
+--   5. Countdown (timer levels): countdown -= level.countDownSpeed; when <= 0 the floor
+--      rises: if any cell of row 1 is not a hole the game is over; otherwise every row
+--      moves up one, the bottom row becomes walls, the piece moves up one row (not above
+--      y == 1) and countdown = countdownStart.
+--   6. Fall: fall counter += 1; when it reaches fallTicks: counter = 0 and, if the piece
+--      can move down, y + 1.
+--   7. Rest: if the piece cannot move down, rest counter += 1, else rest counter = 0.
+--      When rest counter > lockTicks: Lock.
+--
+-- Lock: if any of the three cells under the piece is not a hole the game is over
+-- (phase "over"). Otherwise the cells are written to the board, score.lock is called, and
+-- Resolve starts on the same tick.
+--
+-- Resolve: result = core.resolve.round(board, level.mins).
+--   * nil: if level.checkObjectives(view) is true, phase = "won". Otherwise Spawn: piece =
+--     next at (x of the piece that just locked, y = 1), a new next is drawn, pieces + 1,
+--     fall and rest counters = 0, phase = "falling" - all on this same tick. (A piece may
+--     spawn overlapping gems; it then cannot move down and will lock into game over unless
+--     the player slides it away along the top row.)
+--   * a result: score.round; on timer levels countdown = countdownStart; phase =
+--     "clearing" (piece = nil) for clearTicks ticks. The board already shows the cleared
+--     cells as holes during this phase. Then core.gravity.apply; if anything moved, phase =
+--     "settling" for settleTicks ticks; then Resolve again (the round number goes up).
+--
+-- Phases "won" and "over" are final: step returns {} and changes nothing, tick included.
+--
+-- events: an array, in the order things happened on this tick, of
+--   { type = "spawned", piece = { x, y, cells } }
+--   { type = "moved", dx = , dy = , cause = "input" | "fall" | "soft" | "hard" | "floor" }
+--   { type = "rotated", dir = "up" | "down" }
+--   { type = "locked", x = , y = , cells = { top, middle, bottom }, hard = boolean }
+--   { type = "cleared", round = n, result = <core.resolve result> }   n = 1 for the first round after a lock
+--   { type = "fell", round = n, moves = <core.gravity moves> }
+--   { type = "floorRose" }
+--   { type = "won" }
+--   { type = "over", reason = "lock" | "floor" }
+-- Events are for presentation only; they are not stored in the state.
+
+error("core.sim: not implemented yet (see the contract above and tests/core)")

@@ -1,0 +1,33 @@
+-- core.resolve: one round of clearing. Mutates the board; does NOT apply gravity.
+--
+--   resolve.round(b, mins) -> result, or nil when nothing happens (board untouched)
+--
+-- A round, in this order:
+--   1. Runs:  r = core.match.find(b, mins); every matched cell is marked, cause "run".
+--   2. Burn:  every burn gem on the board is consumed (cause "burn"). It looks at the cell
+--             directly below it:
+--               wild      -> every wild on the board is marked
+--               obstacle  -> every obstacle on the board is marked
+--               normal    -> every normal gem of that colour on the board is marked
+--               anything else, or the floor -> nothing more
+--             Cells with cell.selected are never marked by a burn gem. Cells marked here
+--             that were not already marked get cause "burn".
+--   3. Bombs: every marked cell with a bomb marks every matchable cell (normal or wild)
+--             on its lines, from the bomb to the edge of the board, passing through
+--             anything; newly marked cells get cause "bomb". Repeat until a pass marks
+--             nothing new. chains = the number of passes that marked at least one cell.
+--   4. Apply: a marked normal gem with stays > 1 stays on the board with stays - 1 (all
+--             its other attributes kept); every other marked cell becomes a hole.
+--
+-- result = {
+--   runs    = the runs from step 1 (possibly empty),
+--   burns   = number of burn gems consumed,
+--   chains  = see step 3,
+--   cleared = { { x = x, y = y, before = cell, after = cell, cause = "run"|"burn"|"bomb" }, ... }
+--             one entry per marked cell (including consumed burn gems and gems that only
+--             lost a stay), in unspecified order,
+-- }
+--
+-- The caller (core.sim) applies gravity and calls round again until it returns nil.
+
+error("core.resolve: not implemented yet (see the contract above and tests/core)")

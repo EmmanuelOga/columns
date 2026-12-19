@@ -1,0 +1,51 @@
+-- core.cell: one board cell encoded as a single integer.
+--
+-- The core (everything under core/) is the deterministic game simulation. It must not
+-- require love, game.* or utils.*, must not use math.random, os.time or os.clock, and must
+-- run under plain Lua 5.1 as well as LuaJIT (so: no bit library, no ffi, no goto).
+--
+-- A cell is an integer, so boards can be copied, compared and serialised trivially.
+-- The packing is private to this module; the only guarantees are:
+--   * cell.HOLE == 0
+--   * two cells with the same attributes are the same integer (==)
+--   * every function here is pure
+--
+-- Kinds (cell.kind(c) returns one of these strings):
+--   "hole"      empty
+--   "normal"    coloured gem; attributes: color 1..6, stays >= 1 (default 1), bomb, pinned, selected
+--   "wild"      matches any colour
+--   "burn"      gem destroyer, see core.resolve
+--   "obstacle"  never matches, falls
+--   "wall"      never matches, never falls (always pinned)
+--
+-- Constructors:
+--   cell.HOLE
+--   cell.normal{ color = 1..6, stays = n, bomb = "udlr1234" subset, pinned = bool, selected = bool }
+--   cell.wild(), cell.burn(), cell.obstacle(), cell.wall()
+--
+-- Bomb directions (same letters the old game used):
+--     1 u 2
+--     l   r
+--     3 d 4
+-- cell.bomb(c) returns the directions in the canonical order "udlr1234" ("" when none), so
+-- cell.normal{color=1, bomb="rl"} == cell.normal{color=1, bomb="lr"}.
+--
+-- Accessors (all total: they accept any cell):
+--   cell.kind(c)      -> string
+--   cell.color(c)     -> 1..6 for normal gems, 0 otherwise
+--   cell.stays(c)     -> n for normal gems, 0 otherwise
+--   cell.bomb(c)      -> string
+--   cell.pinned(c)    -> true for walls and for normal gems created with pinned = true
+--   cell.selected(c)  -> boolean
+--   cell.falls(c)     -> true when gravity moves it: not a hole and not pinned
+--   cell.matchable(c) -> true for normal and wild
+--
+-- Derivations (return a new integer):
+--   cell.withStays(c, n), cell.withBomb(c, dirs)
+--
+-- Diagnostics:
+--   cell.describe(c)  -> human readable string, e.g. "normal(color=2,stays=2,bomb=lr,pinned,selected)"
+--
+-- Invalid input (colour out of range, unknown bomb letter, stays < 1 ...) raises an error.
+
+error("core.cell: not implemented yet (see the contract above and tests/core)")

@@ -1,0 +1,26 @@
+-- core.match: find the runs that clear. Pure: it never changes the board.
+--
+--   match.find(b, mins) -> { runs = { run, ... }, matched = { [index] = true, ... }, count = n }
+--
+-- mins = { vert = 3, horz = 3, upDiag = 3, downDiag = 3 }: the minimum run length per
+-- direction; false or nil disables that direction. Directions:
+--   horz      left to right
+--   vert      top to bottom
+--   downDiag  x + 1, y + 1
+--   upDiag    x + 1, y - 1
+--
+-- Rule, applied to every line of every enabled direction:
+--   1. Split the line into maximal segments of consecutive matchable cells (normal or wild).
+--      Holes, burn gems, obstacles and walls end a segment. Pinned normal gems are matchable.
+--   2. A segment with no normal gem at all (only wilds) is ONE run of colour 0.
+--   3. Otherwise, for each colour c present in the segment, every maximal stretch of cells
+--      that are "colour c or wild" and that contains at least one gem of colour c is a run
+--      of colour c. (So "1 1 W 2 2" has two runs, both through the wild; "1 W 2" has none
+--      of length 3; "1 W W W 2" has two runs and no separate all-wild run.)
+--   4. A run counts when its length >= the minimum of its direction.
+--
+-- run = { dir = "horz"|"vert"|"upDiag"|"downDiag", color = c, len = n, cells = { index, ... } }
+-- matched is the union of the cells of all counted runs, count its size.
+-- The order of runs is unspecified. When nothing matches: runs = {}, matched = {}, count = 0.
+
+error("core.match: not implemented yet (see the contract above and tests/core)")

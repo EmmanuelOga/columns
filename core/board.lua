@@ -1,0 +1,28 @@
+-- core.board: a w x h grid of cells (see core.cell) stored in one flat array.
+--
+-- A board is a plain table { w = w, h = h, [1] = cell, ..., [w * h] = cell }.
+-- x runs 1..w left to right, y runs 1..h TOP to BOTTOM (y == h is the floor).
+-- The index of (x, y) is (y - 1) * w + x. Nothing else may be stored in a board table.
+--
+--   board.new(w, h)            -> board full of holes
+--   board.index(b, x, y)       -> integer index, or nil when out of range
+--   board.get(b, x, y)         -> cell, or nil when out of range (never creates anything)
+--   board.set(b, x, y, c)      -> error when out of range
+--   board.isFree(b, x, y)      -> true only for an in-range hole
+--   board.copy(b)              -> independent copy
+--   board.equals(a, b)         -> same size and same cells
+--   board.selectedCount(b)     -> number of cells with cell.selected
+--
+-- ASCII maps, the format the level files already use:
+--   board.parse(map, legend, h) -> board
+--     Rows are the "|...|" groups of the string, top row first; spaces are ignored; every
+--     row must have the same number of cells and that number is the board width.
+--     When h is given and larger than the number of rows, the rows are placed at the
+--     BOTTOM of the board and the rest is holes (this is how levels describe a floor).
+--     Built-in characters: "." hole, "1".."6" normal gem of that colour, "F"/"f" wall,
+--     "O"/"o" obstacle. legend (optional) maps one character to a cell and wins over the
+--     built-ins. Any other character is an error (the old parser silently made a hole).
+--   board.format(b)             -> multi-line string for diagnostics, one "|...|" row per
+--     line, using the built-in characters and "?" for anything they cannot express.
+
+error("core.board: not implemented yet (see the contract above and tests/core)")
