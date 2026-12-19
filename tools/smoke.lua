@@ -140,6 +140,11 @@ function smoke.install(game)
       p.calls, p.worstCalls = p.calls + lastStats.drawcalls, math.max(p.worstCalls, lastStats.drawcalls)
       local dt = love.timer.getDelta()
       if dt > p.worstDt then p.worstAt = currentStep end
+      if dt > 0.0125 then -- (slower than 80 frames a second)
+        p.slow = p.slow + 1
+        local k = tostring(currentStep)
+        p.slowAt[k] = (p.slowAt[k] or 0) + 1
+      end
       p.dt, p.worstDt = p.dt + dt, math.max(p.worstDt, dt)
     end
   end
@@ -550,7 +555,7 @@ function smoke.install(game)
     local name = s.name
     at(0.2, "skin " .. name, function()
       require("game.constants").SKIN = name
-      perf[name] = { n = 0, draw = 0, worstDraw = 0, calls = 0, worstCalls = 0, dt = 0, worstDt = 0 }
+      perf[name] = { n = 0, draw = 0, worstDraw = 0, calls = 0, worstCalls = 0, dt = 0, worstDt = 0, slow = 0, slowAt = {} }
     end)
     at(0.1, single(1))
     at(0.2, "skin " .. name .. ": measure, watch for the first clear", function()
@@ -791,6 +796,12 @@ function smoke.install(game)
       if p and p.n > 0 then
         log("skin %s: %d frames, love.draw average %.2f ms, worst %.2f ms; draw calls average %.1f, worst %d; frame time average %.2f ms (%.1f FPS), worst %.2f ms (during: %s)",
           s.name, p.n, p.draw / p.n * 1000, p.worstDraw * 1000, p.calls / p.n, p.worstCalls, p.dt / p.n * 1000, p.n / p.dt, p.worstDt * 1000, tostring(p.worstAt))
+        local steps = {}
+        for k, v in pairs(p.slowAt) do steps[#steps + 1] = { k, v } end
+        table.sort(steps, function(a, b) return a[2] > b[2] end)
+        local top = {}
+        for i = 1, math.min(4, #steps) do top[i] = steps[i][2] .. " during " .. steps[i][1] end
+        log("skin %s: %d frames slower than 12.5 ms (%s)", s.name, p.slow, table.concat(top, "; "))
       end
     end
   end)

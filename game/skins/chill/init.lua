@@ -499,10 +499,10 @@ function skin.draw(data, info, layout)
   if rewinding then
     -- a cool, darker scene and a deeper vignette
     LG.setBlendMode("multiply", "premultiplied")
-    LG.setColor(0.78, 0.86, 1, 1)
+    LG.setColor(0.8, 0.87, 1, 1)
     LG.rectangle("fill", 0, 0, L.w, L.h)
     LG.setBlendMode("add")
-    LG.setColor(0.03, 0.05, 0.09, 1)
+    LG.setColor(0.015, 0.03, 0.06, 1)
     LG.rectangle("fill", 0, 0, L.w, L.h)
     LG.setBlendMode("alpha")
     sky.vignette(0.9)
