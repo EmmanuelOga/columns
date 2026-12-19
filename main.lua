@@ -14,8 +14,6 @@ Please inspect the LICENSE file for license information.
 
 ]]--
 
---require 'utils.tracer'
-
 -- the window may not get the exact size we asked for (e.g. desktop fullscreen),
 -- and all the layout is derived from these two.
 SCREEN_WIDTH, SCREEN_HEIGHT = love.graphics.getDimensions()

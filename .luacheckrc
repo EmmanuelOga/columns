@@ -10,13 +10,6 @@ ignore = {
   "6..",                       -- whitespace
 }
 
-exclude_files = {
-  -- deleted in a later phase
-  "utils/profiler.lua",
-  "utils/tracer.lua",
-  "utils/color.lua",
-}
-
 -- intentional globals
 globals = {
   "love",
