@@ -581,6 +581,19 @@ function smoke.install(game)
     at(0.1, resizeTo(1400, 560))
     at(0.8, shot(name .. "-h-wide"))
     at(0.1, resizeTo(800, 600))
+    -- the end of a level: a game over (every piece in the middle column) and a win (level 1 with
+    -- its goal lowered to one gem for this game only: the first clear wins)
+    at(0.2, single(1))
+    at(0.1, play("skin " .. name .. ": pile up to game over", 40, { 5 }, 30))
+    at(0.1, waitFor("skin " .. name .. ": game over", 10, function() return current.getState().phase == "over" end))
+    at(0.8, shot(name .. "-i-over"))
+    at(0.2, single(1))
+    at(0.1, "skin " .. name .. ": an easy goal", function()
+      current.level.checkObjectives = function(v) return v.levelMatches >= 1 end
+    end)
+    at(0.1, play("skin " .. name .. ": play to a win", 30, { 1, 2, 3, 1, 2, 3 }, 30))
+    at(0.1, waitFor("skin " .. name .. ": won", 10, function() return current.getState().phase == "won" end))
+    at(0.8, shot(name .. "-j-won"))
     at(0.2, "skin " .. name .. ": done", function() perfSkin = nil; onEvent = nil end)
   end
 
