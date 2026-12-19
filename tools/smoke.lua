@@ -181,6 +181,12 @@ function smoke.install(game)
     local K = require("game.constants")
     log("screen %dx%d  K.MENUS_X0=%s  K.MENUS_TITLE_Y0=%s",
       SCREEN_WIDTH, SCREEN_HEIGHT, tostring(K.MENUS_X0), tostring(K.MENUS_TITLE_Y0))
+    local mw, mh, flags = love.window.getMode()
+    local pw, ph = love.graphics.getPixelDimensions()
+    local dw, dh = love.window.getDesktopDimensions()
+    log("units: getDimensions %dx%d, getPixelDimensions %dx%d, DPI scale %s, getMode %dx%d (highdpi=%s), desktop %dx%d, gem %d",
+      love.graphics.getWidth(), love.graphics.getHeight(), pw, ph, tostring(love.graphics.getDPIScale()),
+      mw, mh, tostring(flags.highdpi), dw, dh, K.GEM_SIZE)
   end)
   at(0.9, shot("01-delay"))
   at(3.0, shot("02-intro"))
@@ -365,6 +371,42 @@ function smoke.install(game)
   end)
   at(0.5, shot("15e-after-pause-rewind"))
 
+  -- resizing the window, during play and with a menu shown: the game goes on with the same sim
+  -- state (the same table, the same pieces and board), laid out for the new size.
+  local display = require("game.display")
+  local function resizeTo(w, h)
+    return "resize to " .. w .. "x" .. h, function()
+      local game0 = current
+      local state = game0.getState()
+      local pieces, board = state.pieces, require("core.board").copy(state.board)
+      love.window.updateMode(w, h)
+      display.refresh() -- what love.resize or the next love.update would do
+      if SCREEN_WIDTH ~= w or SCREEN_HEIGHT ~= h then
+        error(string.format("smoke: asked for a %dx%d window, the game has %dx%d", w, h, SCREEN_WIDTH, SCREEN_HEIGHT))
+      end
+      local after = game0.getState()
+      if after ~= state or after.pieces ~= pieces or not require("core.board").equals(after.board, board) then
+        error("smoke: the sim state changed with the resize")
+      end
+      local K = require("game.constants")
+      log("resize OK: %dx%d, gem %d, board at %d,%d; same sim state, piece %d, same board",
+        SCREEN_WIDTH, SCREEN_HEIGHT, K.GEM_SIZE, K.SINGLE.BOARD.x, K.SINGLE.BOARD.y, after.pieces)
+    end
+  end
+  at(0.1, resizeTo(1024, 600))
+  at(0.6, shot("18-resized-1024x600-game"))
+  at(0.1, resizeTo(800, 600))
+  at(0.6, shot("18b-resized-back-game"))
+  at(0.1, key("escape"))
+  at(0.4, resizeTo(1024, 600))
+  at(0.6, shot("18c-resized-1024x600-pause"))
+  at(0.1, resizeTo(800, 600))
+  at(0.6, shot("18d-resized-back-pause"))
+  at(0.1, key("escape"))
+  at(0.2, "check the game is back after the resizes", function()
+    if game.getState() ~= current then error("smoke: escape after the resizes did not return to the game") end
+  end)
+
   -- a timer level: the countdown moves.
   at(0.2, single(4))
   at(0.5, shot("16-level04-timer"))
@@ -476,6 +518,25 @@ function smoke.install(game)
   end
   at(0.2, go("credits", function() return require('game.intros.credits')(require('game.menus.main')()) end))
   at(2.5, shot("29-credits"))
+
+  -- fullscreen on and off once (desktop fullscreen; on macOS it animates into its own space).
+  -- Not a failure if the window manager does not switch within a few seconds: logged as skipped.
+  local function waitSize(label, timeout, pred)
+    return label, function()
+      local waited = 0
+      return function(dt)
+        waited = waited + dt
+        if pred() then log("%s: %dx%d after %.1fs", label, SCREEN_WIDTH, SCREEN_HEIGHT, waited); return true end
+        if waited > timeout then log("%s: SKIPPED, still %dx%d after %.1fs", label, SCREEN_WIDTH, SCREEN_HEIGHT, waited); return true end
+      end
+    end
+  end
+  at(0.1, "fullscreen on", function() display.setFullscreen(true) end)
+  at(0.0, waitSize("fullscreen on", 5, function() return love.window.getFullscreen() and SCREEN_WIDTH ~= 800 end))
+  at(1.0, shot("30-fullscreen"))
+  at(0.1, "fullscreen off", function() display.setFullscreen(false) end)
+  at(0.0, waitSize("fullscreen off", 5, function() return not love.window.getFullscreen() and SCREEN_WIDTH == 800 and SCREEN_HEIGHT == 600 end))
+  at(1.0, shot("31-windowed-again"))
 
   at(0.5, "check screenshots and events, then quit", function()
     local missing = {}

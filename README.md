@@ -15,6 +15,8 @@ To run the game, download LÖVE 11.5 for your platform from http://love2d.org,
 then cd to the game directory and run "love ." (on macOS, if love is not on your
 PATH: "/Applications/love.app/Contents/MacOS/love .")
 
+The window can be resized; F11 or alt+return toggle fullscreen on any screen.
+
 Development
 -----------
 
@@ -37,3 +39,9 @@ pieces must come again), with the pause menu's Rewind, and from the game over
 menu (the game must be back in play). It uses its own save directory, so your settings are not touched;
 the screenshots land there, on macOS in
 ~/Library/Application Support/LOVE/lovely-columns-smoke.
+It also resizes the window to 1024x600 and back during play and in the pause menu
+(the sim state must stay the same), toggles fullscreen on and off once (logged as
+SKIPPED if the window manager does not switch within 5 s), sends synthetic mouse
+hover, wheel and click events to a long menu, and checks that a clear emitted
+particles, that every background was drawn through its texture and that love.quit
+writes the settings. With each screenshot it logs love.graphics.getStats().
