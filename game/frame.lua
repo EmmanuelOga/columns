@@ -50,6 +50,10 @@
 --                                                           only when blinkOn)
 --     x is a column, y a board row (1 = top), both may be fractional;
 --   piece = nil | { x, y, blink, blinkOn }        where its top cell is drawn (the outline)
+--   ghost = nil | { x, y }   where the piece would come to rest if it were dropped now (the
+--                 landing guide): y the row of its top cell there (an integer but while the
+--                 floor rises: it is lifted with the board), x the drawn piece's column. Only
+--                 with a drawn piece that does not blink; it may be where the piece is.
 --   particles = { n, x = {}, y = {}, size = {}, angle = {}, alpha = {}, color = {}, id = {} }
 --                 x, y in gem units from the board's top left corner (hidden rows included),
 --                 size: a scale of the particle texture, color 1 .. colors
@@ -767,7 +771,7 @@ function frame.at(c, tl, T, o)
   -- the piece. Right after a spawn it waits (is not drawn) while the gems of the lock of the same
   -- tick are still sliding through where it is (a hard drop from the top streaks down from
   -- there).
-  local piece
+  local piece, ghost
   local p = st.piece
   if p then
     local spawned = timeline.spawnTick(tl, st.pieces)
@@ -785,6 +789,15 @@ function frame.at(c, tl, T, o)
       local blink = not view.pieceFits(st)
       local blinkOn = floor(T / FX.BLINK) % 2 == 0
       piece = { x = x, y = y, blink = blink, blinkOn = blinkOn }
+      -- where it would come to rest if dropped now: its column's landing row (lifted with the
+      -- board while the floor rises), in the column it is drawn in
+      if not blink then
+        local gy = p.y
+        while free(b, p.x, gy + 3) do gy = gy + 1 end
+        local lift = 0
+        for _, r in ipairs(rises) do lift = lift + 1 - EASE.smooth(clamp01((T - r.k) / MOTION.FLOOR)) end
+        ghost = { x = x, y = gy + lift }
+      end
       for i = 1, 3 do
         gems[#gems + 1] = { source = "piece", cell = p.cells[i], x = x, y = y + i - 1, scale = 1,
                             blink = blink, blinkOn = blinkOn, slot = i }
@@ -903,7 +916,7 @@ function frame.at(c, tl, T, o)
 
   return {
     T = T, tick = n, phase = st.phase,
-    gems = gems, piece = piece,
+    gems = gems, piece = piece, ghost = ghost,
     particles = { n = np, x = px, y = py, size = psize, angle = pangle, alpha = palpha, color = pcolor, id = pid },
     shake = { x = shakeX, y = shakeY }, thunder = thunder,
     osd = osd,

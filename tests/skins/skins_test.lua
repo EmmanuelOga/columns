@@ -20,7 +20,7 @@ context("the skins", function()
     for _, f in ipairs(FRAMES) do for name in pairs(skinframes.features(f.data)) do all[name] = true end end
     for _, want in ipairs{ "phase:clearing", "phase:over", "phase:won", "src:vanishing", "src:flash", "src:falling",
                            "kind:wild", "kind:burn", "kind:obstacle", "kind:wall", "bomb", "stays", "pinned", "selected",
-                           "rewinding", "rate", "osd", "thunder", "particles", "danger", "timer", "blink:on",
+                           "rewinding", "rate", "osd", "thunder", "particles", "danger", "timer", "ghost", "blink:on",
                            "stripes" } do
       assert_true(all[want], "no frame shows " .. want)
     end

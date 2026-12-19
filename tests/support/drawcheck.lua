@@ -20,7 +20,9 @@
 --     when it rests and none of its slides runs (frame.MOTION);
 --   * no two drawn gems overlap (the piece too, unless the sim itself has it overlapping), and
 --     nothing is drawn below the floor (but the new bottom row while the floor rises);
---   * when no animation of any kind runs, the drawn gems are exactly the board plus the piece.
+--   * when no animation of any kind runs, the drawn gems are exactly the board plus the piece;
+--   * the ghost (the landing guide): there exactly when a piece is drawn and does not blink, in
+--     its column, on the row it would come to rest on.
 
 local cell  = require("core.cell")
 local frame = require("game.frame")
@@ -258,6 +260,22 @@ function drawcheck.check(d, state, data, T)
     -- a piece that overlapped the board a moment ago may still be drawn sliding out of it
     local recently = drawcheck.overlappedLately(d, n)
     if not overlaps and not recently then for _, it in ipairs(pieceItems) do solid[#solid + 1] = it end end
+  end
+
+  -- the landing guide: with every drawn piece that does not blink, in its column, on the row the
+  -- piece would come to rest on (lifted by the rises still sliding)
+  local gh = data.ghost
+  if gh then
+    if not p or #pieceItems == 0 then return "a ghost is drawn with no piece" end
+    if pieceItems[1].blink then return "a blinking piece has a ghost" end
+    if gh.x ~= pieceItems[1].x then return fmt("the ghost is in column %.3f, the piece is drawn in %.3f", gh.x, pieceItems[1].x) end
+    local land = p.y
+    while land + 3 <= b.h and b[(land + 2) * b.w + p.x] == cell.HOLE do land = land + 1 end
+    if gh.y < land - EPS or gh.y > land + rises + EPS then
+      return fmt("the ghost is on row %.3f, the piece would land on row %d", gh.y, land)
+    end
+  elseif p and #pieceItems == 3 and not pieceItems[1].blink then
+    return "a piece that does not blink has no ghost"
   end
 
   if not anyRun and T == math.floor(T) then

@@ -122,6 +122,30 @@ context("game.frame", function()
     end
   end)
 
+  test("the ghost: with the piece, where a hard drop would leave it; none without a piece", function()
+    local s = session.new(levels.load(1), { seed = 20261218, w = 9, h = 21 })
+    local with, without = 0, 0
+    for t = 1, 900 do
+      session.advance(s, 1, nil, HOOKS)
+      local d = session.frame(s)
+      local p = s.state.piece
+      if d.piece and not d.piece.blink then
+        with = with + 1
+        assert_not_nil(d.ghost)
+        assert_equal(d.ghost.x, d.piece.x)
+        local b, y = s.state.board, d.ghost.y
+        assert_equal(y, math.floor(y))
+        for k = 0, 2 do assert_equal(b[(y + k - 1) * b.w + p.x], cell.HOLE) end
+        assert_true(y + 3 > b.h or b[(y + 2) * b.w + p.x] ~= cell.HOLE, "the ghost floats at tick " .. t)
+        assert_true(y >= p.y)
+      else
+        without = without + 1
+        assert_nil(d.ghost)
+      end
+    end
+    assert_true(with > 100 and without > 0)
+  end)
+
   test("sounds: each event's cues once, whatever the frame size", function()
     local s = played(1500)
     local head = timeline.head(s.timeline)
