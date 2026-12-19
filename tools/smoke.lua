@@ -126,9 +126,20 @@ function smoke.install(game)
   -- love.graphics.getStats() of the last frame drawn (they are reset when it is presented).
   local lastStats
   local realDraw = love.draw
+  -- per skin, while perfSkin is set: the CPU time of love.draw, the draw calls, the frame time
+  local perfSkin, perf = nil, {}
   function love.draw()
+    local t0 = love.timer.getTime()
     realDraw()
+    local spent = love.timer.getTime() - t0
     lastStats = love.graphics.getStats()
+    if perfSkin then
+      local p = perf[perfSkin]
+      p.n, p.draw, p.worstDraw = p.n + 1, p.draw + spent, math.max(p.worstDraw, spent)
+      p.calls, p.worstCalls = p.calls + lastStats.drawcalls, math.max(p.worstCalls, lastStats.drawcalls)
+      local dt = love.timer.getDelta()
+      p.dt, p.worstDt = p.dt + dt, math.max(p.worstDt, dt)
+    end
   end
 
   local function capture(name)
@@ -272,7 +283,7 @@ function smoke.install(game)
       if e.type == "cleared" and not done then
         done = true
         log("first clear: %d cells", #e.result.cleared)
-        local bursts = require('game.render.bursts')
+        local bursts = require('game.skins.classic.particles')
         local drawnBefore = bursts.total()
         later[#later + 1] = { 0.25, function()
           capture("12-level01-clearing")
@@ -526,6 +537,109 @@ function smoke.install(game)
     at(1.0, shot(string.format("11-level-%02d", n)))
   end
 
+
+  -- the skins (game/skins/): each one on the same games: a level in play, a clear in progress,
+  -- a rewind in progress, a timer level, levels with bombs, pinned and selected gems and stays
+  -- counters, a wide window; the CPU time of its frames and its draw calls are measured.
+  local skinsList = require("game.skins").list()
+  local host = require("game.skins.host")
+  log("skins installed: %d", #skinsList)
+  for _, s in ipairs(skinsList) do
+    local name = s.name
+    at(0.2, "skin " .. name, function()
+      require("game.constants").SKIN = name
+      perf[name] = { n = 0, draw = 0, worstDraw = 0, calls = 0, worstCalls = 0, dt = 0, worstDt = 0 }
+    end)
+    at(0.1, single(1))
+    at(0.2, "skin " .. name .. ": measure, watch for the first clear", function()
+      if host.active() ~= name then error("smoke: the skin drawing is " .. tostring(host.active()) .. ", not " .. name) end
+      perfSkin = name
+      local done = false
+      onEvent = function(e)
+        if e.type == "cleared" and not done then
+          done = true
+          later[#later + 1] = { 0.25, function() capture(name .. "-a-clearing") end }
+        end
+      end
+    end)
+    at(0.1, play("skin " .. name .. ": level 1, 12 pieces", 12, { 1, 2, 3, 1, 2, 3 }, 30))
+    at(0.1, waitFor("skin " .. name .. ": the clears are over", 10, function() return current.getState().phase == "falling" end))
+    at(0.6, shot(name .. "-b-play"))
+    at(0.05, keyDown(K.KEYS_SINGLE.REWIND))
+    at(1.2, shot(name .. "-c-rewinding"))
+    at(0.05, keyUp(K.KEYS_SINGLE.REWIND))
+    at(0.2, single(4))
+    at(1.0, shot(name .. "-d-timer"))
+    at(0.2, single(5))
+    at(0.3, key("space"))
+    at(1.0, shot(name .. "-e-bombs-selected"))
+    at(0.2, single(12))
+    at(0.3, key("space"))
+    at(1.0, shot(name .. "-f-pinned-selected"))
+    at(0.2, single(7))
+    at(1.0, shot(name .. "-g-stays"))
+    at(0.1, resizeTo(1400, 560))
+    at(0.8, shot(name .. "-h-wide"))
+    at(0.1, resizeTo(800, 600))
+    at(0.2, "skin " .. name .. ": done", function() perfSkin = nil; onEvent = nil end)
+  end
+
+  -- a skin changed in the middle of a game, from the pause menu's Options > Visuals: the game
+  -- goes on, the same state, the playhead where it was
+  local switchFrom
+  at(0.2, "skins: back to Classic", function() require("game.constants").SKIN = "classic" end)
+  at(0.1, single(1))
+  at(0.1, play("skins: level 1, 4 pieces", 4, { 2, 8 }, 20))
+  at(0.5, "skins: before the switch", function()
+    local s = current.getSession()
+    switchFrom = { state = s.state, session = s, T = s.T, skin = host.active() }
+  end)
+  at(0.1, key("escape"))
+  at(0.3, key("return")) -- Options
+  at(0.3, key("down"))
+  at(0.1, key("down"))
+  at(0.1, key("return")) -- Visuals
+  for _ = 1, 8 do at(0.05, key("down")) end -- the Skin entry
+  at(0.2, shot("skins-1-visuals-menu"))
+  at(0.1, key("right")) -- the next skin
+  at(0.2, key("escape"))
+  at(0.2, key("escape"))
+  at(0.2, key("escape"))
+  at(0.3, "check the skin changed mid-game", function()
+    local K = require("game.constants")
+    if game.getState() ~= current then error("smoke: not back in the game after the skin switch") end
+    local s = current.getSession()
+    if s ~= switchFrom.session or s.state ~= switchFrom.state then error("smoke: the game's state is another object after the skin switch") end
+    if s.T < switchFrom.T or s.T - switchFrom.T > 40 then
+      error(string.format("smoke: the playhead jumped with the skin switch: %.3f -> %.3f", switchFrom.T, s.T))
+    end
+    if K.SKIN == switchFrom.skin or host.active() ~= K.SKIN then
+      error("smoke: the skin did not change: " .. tostring(switchFrom.skin) .. " -> " .. tostring(host.active()) .. " (setting " .. tostring(K.SKIN) .. ")")
+    end
+    log("skins OK: switched mid-game from %s to %s; same state, T %.3f -> %.3f", switchFrom.skin, host.active(), switchFrom.T, s.T)
+  end)
+  at(0.2, shot("skins-2-switched-midgame"))
+
+  -- a broken skin (it raises an error in draw; registered for the smoke test only): Classic
+  -- takes over, the game goes on
+  local brokenFrom
+  at(0.1, "skins: the broken test skin", function()
+    local skins = require("game.skins")
+    skins.register("broken", "tests.skins.broken")
+    brokenFrom = { failures = host.failures(), T = current.getSession().T, state = current.getSession().state }
+    require("game.constants").SKIN = "broken"
+  end)
+  at(0.5, shot("skins-3-broken-fallback"))
+  at(0.1, "check the fallback to Classic", function()
+    local K = require("game.constants")
+    if host.failures() ~= brokenFrom.failures + 1 then error("smoke: the broken skin did not fail once (" .. host.failures() - brokenFrom.failures .. ")") end
+    if host.active() ~= "classic" or K.SKIN ~= "classic" then error("smoke: after the broken skin the skin is " .. tostring(host.active())) end
+    if game.getState() ~= current or current.getSession().T <= brokenFrom.T then error("smoke: the game did not go on after the broken skin") end
+    if not host.note() then error("smoke: no note on screen about the broken skin") end
+    log("skins OK: the broken skin fell back to Classic (%s); T %.3f -> %.3f", host.note(), brokenFrom.T, current.getSession().T)
+    require("game.skins").register("broken", nil)
+  end)
+
   -- a real game over: pile every piece in the middle column.
   at(0.2, single(1))
   at(0.1, play("level 1: pile up to game over", 40, { 5 }, 30))
@@ -560,7 +674,7 @@ function smoke.install(game)
   at(0.8, shot("23-sound"))
   at(0.2, go("visuals menu", function() return require('game.menus.visuals')(game.getState()) end))
   at(0.8, shot("24-visuals"))
-  -- the mouse in a long menu (9 items, 7 shown): hover, the wheel on a multiple choice item,
+  -- the mouse in a long menu (10 items, 7 shown): hover, the wheel on a multiple choice item,
   -- the "..more.." row, the wheel scrolling, a click on Back.
   local visualsMenu
   local function rowY(i) -- the middle of the i-th shown row
@@ -591,14 +705,14 @@ function smoke.install(game)
     if visualsMenu.start ~= 2 then error("smoke: a click on ..more.. left the menu at " .. visualsMenu.start) end
     sendMouse("wheelmoved", 0, 1) -- still over ..more..: the wheel scrolls back up
     if visualsMenu.start ~= 1 then error("smoke: the wheel up left the menu at " .. visualsMenu.start) end
-    for _ = 1, 3 do sendMouse("wheelmoved", 0, -1) end -- the third one is past the end
-    if visualsMenu.start ~= 3 then error("smoke: three wheel steps down left the menu at " .. visualsMenu.start) end
+    for _ = 1, 4 do sendMouse("wheelmoved", 0, -1) end -- the fourth one is past the end (10 items, 7 shown)
+    if visualsMenu.start ~= 4 then error("smoke: four wheel steps down left the menu at " .. visualsMenu.start) end
     log("mouse OK: ..more.. and the wheel scroll the long menu (start %d)", visualsMenu.start)
   end)
   at(0.3, shot("24c-visuals-scrolled"))
   at(0.1, "mouse: click Back", function()
-    sendMouse("mousemoved", SCREEN_WIDTH / 4, rowY(7), 0, 1, false) -- item 9, Back
-    if visualsMenu.currentSelection() ~= 9 then error("smoke: hovering the last row did not select Back") end
+    sendMouse("mousemoved", SCREEN_WIDTH / 4, rowY(7), 0, 1, false) -- item 10, Back
+    if visualsMenu.currentSelection() ~= 10 then error("smoke: hovering the last row did not select Back") end
     sendMouse("mousepressed", SCREEN_WIDTH / 4, rowY(7), 1, false, 1)
     if game.getState() == visualsMenu then error("smoke: clicking Back did not leave the visuals menu") end
     log("mouse OK: a click on Back left the menu")
@@ -657,6 +771,13 @@ function smoke.install(game)
     end
     table.sort(fps)
     if #fps > 0 then log("frame rate: %d samples, min %d, median %d FPS", #fps, fps[1], fps[math.ceil(#fps / 2)]) end
+    for _, s in ipairs(skinsList) do
+      local p = perf[s.name]
+      if p and p.n > 0 then
+        log("skin %s: %d frames, love.draw average %.2f ms, worst %.2f ms; draw calls average %.1f, worst %d; frame time average %.2f ms (%.1f FPS), worst %.2f ms",
+          s.name, p.n, p.draw / p.n * 1000, p.worstDraw * 1000, p.calls / p.n, p.worstCalls, p.dt / p.n * 1000, p.n / p.dt, p.worstDt * 1000)
+      end
+    end
   end)
   at(0.5, "check screenshots and events, then quit", function()
     local missing = {}
