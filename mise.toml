@@ -15,6 +15,10 @@ run = ["tsc --load=tests/helper.lua tests/*_test.lua", "tsc tests/core/*_test.lu
 description = "Fuzz the game headless (plain Lua): mise run fuzz -- --seconds 600 --seed 7 --level 5 --verbose"
 run = "lua tools/fuzz.lua"
 
+[tasks.replay]
+description = "Replay a game recording headless with all checks: mise run replay -- <file> [--from T --to T] [--verify]"
+run = "lua tools/replay.lua"
+
 [tasks.run]
 description = "Run the game (love on PATH, else the macOS app bundle)"
 run = "if command -v love >/dev/null 2>&1; then love .; else /Applications/love.app/Contents/MacOS/love .; fi"

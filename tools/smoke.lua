@@ -28,6 +28,9 @@ function smoke.conf(t)
   for _, name in ipairs(love.filesystem.getDirectoryItems("")) do
     if name:match("%.dat$") or name:match("%.png$") then love.filesystem.remove(name) end
   end
+  for _, name in ipairs(love.filesystem.getDirectoryItems("recordings")) do
+    love.filesystem.remove("recordings/" .. name)
+  end
 end
 
 -- Called at the end of main.lua. game gives access to main.lua's locals:
@@ -370,6 +373,28 @@ function smoke.install(game)
     onEvent, checkSpawns = nil, false
   end)
   at(0.5, shot("15e-after-pause-rewind"))
+
+  -- the MARK key ("that looked wrong"): a mark in the recording, saved at once; the recording
+  -- replays headless (tests/support/replayer.lua, what tools/replay.lua runs) with every
+  -- invariant and the drawn-versus-simulated check, to the fingerprint the game saved.
+  at(0.2, "key mark", function()
+    local k = require("game.constants").KEYS_SINGLE.MARK
+    sendKey(k, true); sendKey(k, false)
+  end)
+  at(0.3, "check the recording replays", function()
+    local name = current.recordingName()
+    if not name then error("smoke: the MARK key saved no recording") end
+    local path = require("game.recordings").DIR .. "/" .. name
+    local data = require("utils.sandbox")(love.filesystem.read(path), "@" .. path)
+    if type(data) ~= "table" or not data.log:find("#") then error("smoke: the recording " .. path .. " has no mark") end
+    local summary = require("tests.support.replayer").run(data, { loadLevel = require("game.levelLoader") })
+    if summary.violation then error("smoke: replaying " .. path .. ": " .. summary.violation.message) end
+    if not summary.same then
+      error(string.format("smoke: replaying %s ends in %s, the game saved %s", path, summary.final, tostring(data.final)))
+    end
+    log("recording OK: %s, %d steps, %d rewinds, %d mark(s), replays to the same fingerprint %s",
+      path, summary.steps, summary.rewinds, summary.marks, summary.final)
+  end)
 
   -- resizing the window, during play and with a menu shown: the game goes on with the same sim
   -- state (the same table, the same pieces and board), laid out for the new size.

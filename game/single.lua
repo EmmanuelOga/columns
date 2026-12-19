@@ -104,6 +104,7 @@ local function singlePlayer(levelNumber, prevScores)
     end
     return ok and name or nil
   end
+  function self.recordingName() return recordingName end
 
   -- the checkpoints for rewinding (the start of the level, then every spawned piece) are
   -- game.checkpoints.
