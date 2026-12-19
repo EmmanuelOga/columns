@@ -11,4 +11,31 @@
 -- moves = { { x = x, from = y0, to = y1, cell = c }, ... } for every cell that changed row
 -- (to > from always), in unspecified order; {} when nothing moved.
 
-error("core.gravity: not implemented yet (see the contract above and tests/core)")
+
+local cell  = require("core.cell")
+local board = require("core.board")
+
+local gravity = {}
+
+function gravity.apply(b)
+  local moves = {}
+  for x = 1, b.w do
+    local floor = b.h -- the lowest free row of the current segment
+    for y = b.h, 1, -1 do
+      local c = board.get(b, x, y)
+      if cell.pinned(c) then
+        floor = y - 1
+      elseif cell.falls(c) then
+        if y ~= floor then
+          board.set(b, x, floor, c)
+          board.set(b, x, y, cell.HOLE)
+          moves[#moves + 1] = { x = x, from = y, to = floor, cell = c }
+        end
+        floor = floor - 1
+      end
+    end
+  end
+  return moves
+end
+
+return gravity
