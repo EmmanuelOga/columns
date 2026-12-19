@@ -23,9 +23,35 @@ Development
 Dev tools (Lua 5.1, luacheck, telescope) are pinned with mise in mise.toml:
 
     mise run lint    # luacheck . (configuration in .luacheckrc)
-    mise run test    # tsc --load=tests/helper.lua tests/*_test.lua
+    mise run test    # the telescope tests, the property tests and a short fuzz run
+    mise run fuzz    # fuzz the game headless for 20 s, see below
+    mise run replay -- <recording>   # replay a recorded game headless, see below
     mise run run     # start the game
     mise run smoke   # smoke test, see below
+
+Catching rare bugs. The simulation (core/) is deterministic and plain Lua, so the
+game can be played and checked headless:
+
+* tests/support/reference.lua is a slow, obviously correct model of matching,
+  gravity and clearing written from the headers of core/; the property tests in
+  tests/core/reference_test.lua compare them on random boards
+  (PROP_SCALE=20 mise run test for a long run).
+* tests/support/invariants.lua checks every tick from outside (integer state,
+  valid cells, events that explain the board exactly, the rules of the core.sim
+  header, score, countdown, phases); tests/support/drawcheck.lua checks that what
+  the board renderer draws (game.view.drawList) matches the state and the running
+  animations.
+* mise run fuzz -- [--seconds N] [--seed N] [--level L|synth] [--verbose] plays
+  real levels, variants of them and synthetic levels through game.session (what
+  the game screen drives) with play-like inputs and rewinds, checks every tick,
+  shrinks a failure and writes a reproduction (default
+  $TMPDIR/columns-fuzz-failures, or --out DIR). It ends with a coverage table.
+* The game records every level it plays (game/recording.lua) into the save
+  directory's recordings/ (the newest 100 are kept). When something looks wrong,
+  press F2 (MARK, rebindable in Change Keys): the tick is marked and the recording
+  saved. mise run replay -- <file> replays it with every check and prints the
+  boards, inputs and events around each mark (--from T --to T for any range,
+  --verify to compare the final state with the one the game saved).
 
 The smoke test (tools/smoke.lua) runs the real game with COLUMNS_SMOKE=1: it
 plays through every screen on a fixed timeline with audio muted and real input
@@ -39,7 +65,8 @@ pieces must come again), with the pause menu's Rewind, and from the game over
 menu (the game must be back in play). It uses its own save directory, so your settings are not touched;
 the screenshots land there, on macOS in
 ~/Library/Application Support/LOVE/lovely-columns-smoke.
-It also resizes the window to 1024x600 and back during play and in the pause menu
+It presses the MARK key once and replays the saved recording headless (same
+final state, no invariant violated). It also resizes the window to 1024x600 and back during play and in the pause menu
 (the sim state must stay the same), toggles fullscreen on and off once (logged as
 SKIPPED if the window manager does not switch within 5 s), sends synthetic mouse
 hover, wheel and click events to a long menu, and checks that a clear emitted
