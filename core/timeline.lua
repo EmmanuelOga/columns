@@ -27,6 +27,12 @@
 --                                          player went back to t and plays on from there). The
 --                                          live state becomes at(t); its generator state is part
 --                                          of it, so the same pieces come again.
+--   timeline.revision(tl)    -> r          how many truncates changed the timeline so far (a
+--                                          truncate to the head changes nothing and is not counted)
+--   timeline.cutSince(tl, r) -> t          the lowest tick the timeline was truncated to since
+--                                          revision r, nil when there was none: whoever keeps
+--                                          data derived from ticks (a presentation cache) drops
+--                                          what it has after t. Ticks up to t never changed.
 --
 -- Queries (exact, no replay; O(log n) or O(1)):
 --   timeline.pieces(tl)          -> n      pieces spawned up to the head (= state(tl).pieces)
@@ -129,6 +135,7 @@ function timeline.new(level, opts)
     K = opts.keyframeTicks or 60, maxBlocks = opts.cacheBlocks or 3,
     inputs = {}, pending = {}, keyframes = {}, blocks = {},
     spawns = { 0 }, phaseTicks = { 0 }, phaseNames = { state.phase },
+    cuts = {}, -- the tick of every truncate, in order
   }
   if tl.K < 1 or tl.K ~= math.floor(tl.K) then error("core.timeline: keyframeTicks must be a positive integer", 2) end
   tl.keyframes[0] = pack.encode(state, "level")
@@ -250,6 +257,17 @@ function timeline.truncate(tl, t)
   end
   tl.blocks = kept
   tl.live, tl.head = live, t
+  tl.cuts[#tl.cuts + 1] = t
+end
+
+function timeline.revision(tl) return #tl.cuts end
+
+function timeline.cutSince(tl, r)
+  local low
+  for i = r + 1, #tl.cuts do
+    if not low or tl.cuts[i] < low then low = tl.cuts[i] end
+  end
+  return low
 end
 
 function timeline.pieces(tl) return #tl.spawns end

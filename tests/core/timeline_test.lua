@@ -120,6 +120,26 @@ context("core.timeline", function()
     assert_true(deepEqual(timeline.input(tl, 4), { right = true }))
   end)
 
+  test("revision and cutSince: what a truncate invalidated", function()
+    local tl = timeline.new(LEVEL, { seed = 3, w = 6, h = 10, config = CONFIG })
+    for _ = 1, 20 do timeline.step(tl, {}) end
+    assert_equal(timeline.revision(tl), 0)
+    assert_nil(timeline.cutSince(tl, 0))
+    timeline.truncate(tl, 20) -- to the head: nothing changes, nothing counted
+    assert_equal(timeline.revision(tl), 0)
+    timeline.truncate(tl, 15)
+    assert_equal(timeline.revision(tl), 1)
+    assert_equal(timeline.cutSince(tl, 0), 15)
+    assert_nil(timeline.cutSince(tl, 1))
+    timeline.truncate(tl, 9)
+    for _ = 1, 30 do timeline.step(tl, {}) end
+    timeline.truncate(tl, 12)
+    assert_equal(timeline.revision(tl), 3)
+    assert_equal(timeline.cutSince(tl, 0), 9)
+    assert_equal(timeline.cutSince(tl, 1), 9)
+    assert_equal(timeline.cutSince(tl, 2), 12)
+  end)
+
   test("in a final phase step changes nothing and the head stays", function()
     local tl = timeline.new({ mins = LEVEL.mins, timer = false, checkObjectives = function() return true end },
       { seed = 1, w = 5, h = 8, config = CONFIG })
