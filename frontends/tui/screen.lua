@@ -294,7 +294,9 @@ local function vanish(cv, it, cx0, py0, s, ascii, G)
   end
   -- a core that shrinks and whitens, and a ring of shades going out to the cell's edge
   local cw, ph = 2 * s, 2 * s
-  local iw, ih = max(1, floor(cw * sc + 0.5)), max(1, floor(ph * sc + 0.5))
+  -- (as wide and tall as the cell less the same on both sides: centred)
+  local iw = max(2, cw - 2 * floor((cw - cw * sc) / 2 + 0.5))
+  local ih = max(2, ph - 2 * floor((ph - ph * sc) / 2 + 0.5))
   if ascii then ih = max(2, 2 * floor(ih / 2 + 0.5)) end
   local core = { w = iw, ph = ih, pix = {}, ov = {} }
   local cc = mix(color, 0xffffff, (1 - sc) * 0.6)
