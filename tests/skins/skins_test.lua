@@ -26,9 +26,10 @@ context("the skins", function()
     end
   end)
 
-  test("Classic is installed and listed first", function()
+  test("Classic is installed and listed first; Classic+ after it", function()
     local list = skins.list()
     assert_equal(list[1].name, "classic")
+    assert_equal(list[2].name, "classicplus")
   end)
 
   for _, s in ipairs(skins.list()) do
