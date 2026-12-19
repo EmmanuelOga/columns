@@ -53,7 +53,7 @@ game/files.lua (plain io; main.lua installs love.filesystem for the LÖVE game),
 there is one level loader. The front ends:
 
 * LÖVE: game/single.lua, an adapter from LÖVE's callbacks to game.app; menus,
-  intros, settings and the renderers (game/render/) stay LÖVE code.
+  intros and settings stay LÖVE code, and a game is drawn by a skin (below).
 * headless: frontends/headless.lua, simulated time, input from a script or a
   policy, frames kept and checked, sounds collected in a list. The fuzzer, the
   replayer and tests/e2e/levels_test.lua (every level played to its end with
@@ -72,6 +72,24 @@ there is one level loader. The front ends:
   is not a terminal it needs --script FILE (keys with times, played as fast as
   possible; --realtime at the clock's speed), and lua tools/ansi2text.lua FILE
   turns what it wrote into plain text.
+
+Skins. A game in the LÖVE front end is drawn by a skin: game/skins/<name>/init.lua,
+found by its directory, chosen in Options > Visuals > Skin (applied at once, also
+in the middle of a game, and saved). Classic (game/skins/classic/) is the original
+look and the fallback; Classic+ (game/skins/classicplus/) refines it. The interface
+and its rules are in the header of game/skins/init.lua: a skin gets game.frame's
+data, the level's info, a layout (game/skins/layout.lua, plain Lua), the player's
+settings and a few services (fonts, files in its directory, a deterministic hash
+and noise, the animated backdrop), and draws everything a game shows; every
+animation of a game object is a function of the frame's T, so it runs backwards in
+a rewind. game/skins/host.lua runs the chosen one; a skin that raises an error is
+replaced by Classic with a note on screen. game/skins/kit/ has shared pieces (a
+window, text helpers, a particle batch, the palette, tweener cycles as functions of
+time). mise run test:skins draws every installed skin headless (a recording fake
+of love.graphics, tests/support/fakelove.lua) on ~110 frames of real games on five
+layouts and fails if a gem gets no draw call near it, if a frame leaves graphics
+state behind (a push, a canvas, a shader, a scissor, the colour, the blend mode) or
+if drawing the same frame twice issues different calls.
 
 Catching rare bugs. The simulation (core/) is deterministic and plain Lua, so the
 game can be played and checked headless:
