@@ -10,7 +10,7 @@ end
 
 -- looks for file name and loads it using a sandbox.
 local function loadTable(name)
-  return LFS.getInfo(name, "file") and sandbox(LFS.read(name))
+  return LFS.getInfo(name, "file") and sandbox(LFS.read(name), "@" .. name)
 end
 
 return {
