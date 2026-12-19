@@ -4,7 +4,11 @@ local LG = love.graphics
 local hsl = require("utils.hsl")
 local buffer = require('utils.buffer')
 
--- draw scenes using 'chunky pixels'
+local presented = 0 -- frames drawn through the texture (the smoke test checks it)
+
+-- draw scenes using 'chunky pixels': the effects write a W x H grid of h,s,l colours, which is
+-- shown as one image of W x H pixels, scaled up to the screen with hard edges (one cell is
+-- S x S units).
 local function chunkyInit()
   local S = math.sqrt(math.min(SCREEN_WIDTH, SCREEN_HEIGHT)) * K.BACKGROUND_CELL_SIZE
   local W, H = math.floor(SCREEN_WIDTH / S) + 1, math.floor(SCREEN_HEIGHT / S) + 1
@@ -13,31 +17,47 @@ local function chunkyInit()
 
   self.clear({0, 0, 0}) -- initial h,s,l for each point.
 
+  local pixels = love.image.newImageData(W, H)
+  local image = LG.newImage(pixels)
+  image:setFilter("nearest", "nearest")
+  local dirty = true -- the grid changed since it was uploaded
+
   local c
   function self.render()
-    LG.setBlendMode("alpha")
-
-    for i, j in self.coords() do
-      c = self[i][j]
-      LG.setColor(hsl(c[1], c[2], c[3]))
-      LG.rectangle("fill", (i - 1) * S, (j - 1) * S, S, S)
+    if dirty then
+      for i, j in self.coords() do
+        c = self[i][j]
+        pixels:setPixel(i - 1, j - 1, hsl(c[1], c[2], c[3]))
+      end
+      image:replacePixels(pixels)
+      dirty = false
     end
+
+    LG.setBlendMode("alpha")
+    LG.setColor(1, 1, 1, 1)
+    LG.draw(image, 0, 0, 0, S, S)
+    presented = presented + 1
   end
 
   local bufferPut = self.put
   function self.put(x, y, h, s, l, ww, hh)
     bufferPut({h or 0, s or 1, l or 0.5}, x, y, ww, hh)
+    dirty = true
   end
 
   local bufferClear = self.clear
   function self.clear(h, s, l)
     bufferClear({h or 0, s or 1, l or 0.5})
+    dirty = true
   end
 
   return self
 end
 
 local self = {} -- singleton.
+
+-- how many frames were drawn through the background texture so far.
+self.presentedFrames = function() return presented end
 
 self.modes = {"checkers", "drops", "fire", "interference", "stripes"}
 self.randomModes = {"checkers", "drops", "fire", "interference"}

@@ -452,9 +452,19 @@ function smoke.install(game)
   end))
   at(0.2, key("right")) -- the first item (BGM) is highlighted from the start
   at(0.8, shot("27-konami"))
+  local framesBefore
   for _, mode in ipairs(require('game.render.chunky').modes) do
-    at(0.2, "background " .. mode, function() require('game.render.chunky').setMode(mode) end)
+    at(0.2, "background " .. mode, function()
+      local chunky = require('game.render.chunky')
+      chunky.setMode(mode)
+      framesBefore = chunky.presentedFrames()
+    end)
     at(1.2, shot("28-bg-" .. mode))
+    at(0.0, "check the background texture: " .. mode, function()
+      local frames = require('game.render.chunky').presentedFrames() - framesBefore
+      if frames < 1 then error("smoke: no background frame drawn through the texture for " .. mode) end
+      log("background OK: %s, %d frames drawn through the texture", mode, frames)
+    end)
   end
   at(0.2, go("credits", function() return require('game.intros.credits')(require('game.menus.main')()) end))
   at(2.5, shot("29-credits"))
