@@ -219,9 +219,11 @@ context("core.sim", function()
 
     test("it rests for more than lockTicks before locking", function()
       local s = new(level{ n(1), n(2), n(3) }, { fallTicks = 100000, lockTicks = 5, softLockTicks = 2, clearTicks = 4, settleTicks = 2 })
-      steps(s, 5, { softDrop = true })         -- on the floor after 5 ticks; it could still move on each of them
+      steps(s, 5, { softDrop = true })         -- on the floor after 5 ticks
       assert_equal(s.piece.y, 6)
-      steps(s, 5)                              -- rest counter 1..5: not more than lockTicks yet
+      -- NOTE(impl): was steps(s, 5). Step 7 runs after the soft drop, so tick 5 (which landed
+      -- it) already counts rest 1; ticks 6..9 make 2..5, not more than lockTicks yet.
+      steps(s, 4)
       assert_equal(s.pieces, 1)
       sim.step(s)                              -- 6 > 5
       assert_equal(s.pieces, 2)
@@ -490,7 +492,8 @@ context("core.sim", function()
       newPiece = function(ctx)
         local cells = { ctx.cells[1], ctx.cells[2], ctx.cells[3] }
         if ctx.random() < 0.2 then cells[ctx.random(3)] = cell.wild() end
-        if ctx.random() < 0.1 then cells[3] = cell.withBomb(cells[3], "lr") end
+        -- NOTE(impl): a wild drawn above can be in cells[3], and only normal gems carry bombs.
+        if ctx.random() < 0.1 and cell.kind(cells[3]) == "normal" then cells[3] = cell.withBomb(cells[3], "lr") end
         return cells
       end,
     }
@@ -529,17 +532,20 @@ context("core.sim", function()
     end)
 
     test("a snapshot can be restored and replayed to the same result", function()
-      local a = run(fresh(11), 1, 400)
+      -- NOTE(impl): was 400 / 401. The input script stacks pieces on the left and seed 11 is
+      -- over at tick 192, so a snapshot at 400 never changed; at 100 a lock, a clear and the
+      -- game over all happen after it.
+      local a = run(fresh(11), 1, 100)
       local snap = sim.snapshot(a)
       local mark = U.fingerprint(a)
 
-      run(a, 401, 1200)
+      run(a, 101, 1200)
       local finish = U.fingerprint(a)
       assert_not_equal(finish, mark)
 
       local b = sim.restore(snap)
       assert_equal(U.fingerprint(b), mark)     -- the snapshot was not touched by the original moving on
-      run(b, 401, 1200)
+      run(b, 101, 1200)
       assert_equal(U.fingerprint(b), finish)
 
       local c = sim.restore(snap)              -- and it can be restored again
@@ -562,6 +568,65 @@ context("core.sim", function()
         return getmetatable(value) == nil
       end
       assert_true(plain(sim.snapshot(s), {}))
+    end)
+  end)
+
+  context("details pinned down by the implementation", function()
+    test("a soft drop on a resting piece adds softLockTicks to the rest counter", function()
+      local s = new(level{ n(1), n(2), n(3) }, { fallTicks = 100000, lockTicks = 5, softLockTicks = 2, clearTicks = 4, settleTicks = 2 })
+      steps(s, 5, { softDrop = true })         -- lands on tick 5: rest 1
+      sim.step(s, { softDrop = true })         -- 1 + 2 + 1 = 4
+      assert_equal(s.pieces, 1)
+      sim.step(s, { softDrop = true })         -- 4 + 2 + 1 = 7 > 5
+      assert_equal(s.pieces, 2)
+      assert_equal(s.score.score, 5)           -- only the five moving soft drops scored
+    end)
+
+    test("the countdown stops while the board resolves", function()
+      local s = new(level({ n(2), n(3), n(1) }, { timer = true, countDownSpeed = 10, map = "| 1 1 . . . |" }), SLOW)
+      sim.step(s, { hardDrop = true })
+      steps(s, 3)
+      assert_equal(s.phase, "clearing")
+      assert_equal(s.countdown, 100)
+    end)
+
+    test("a snapshot taken while clearing replays the cascade", function()
+      local lvl = level({ n(4), n(5), n(1) }, { map = [[
+        | 2 . . . . |
+        | 1 1 . . . |
+        | 2 3 6 . . |
+        | 2 4 5 . . |
+      ]] })
+      local a = new(lvl)
+      sim.step(a, { hardDrop = true })
+      assert_equal(a.phase, "clearing")
+      local snap = sim.snapshot(a)
+      assert_true(stepUntil(a, falling, 100))
+      local b = sim.restore(snap)
+      assert_true(b.level == lvl)              -- carried by reference
+      assert_true(stepUntil(b, falling, 100))
+      assert_equal(U.fingerprint(b), U.fingerprint(a))
+      assert_equal(b.score.combo, 2)
+    end)
+
+    test("events of a hard drop come in order", function()
+      local s = new(level{ n(1), n(2), n(3) })
+      local events = sim.step(s, { rotateUp = true, left = true, hardDrop = true })
+      local kinds = {}
+      for i, e in ipairs(events) do kinds[i] = e.type end
+      assert_equal(table.concat(kinds, " "), "rotated moved moved locked spawned")
+      assert_equal(events[2].cause, "input")
+      assert_equal(events[3].cause, "hard")
+      assert_equal(events[3].dy, 5)
+      assert_equal(events[5].piece.x, 2)
+    end)
+
+    test("newPiece must return three cells", function()
+      assert_error(function() sim.new({ mins = ALL3, newPiece = function() return { 1, 2 } end }, {}) end)
+    end)
+
+    test("the level map must be as wide as the board", function()
+      assert_error(function() new(level({ n(1), n(2), n(3) }, { map = "| 1 . |" })) end)
     end)
   end)
 end)

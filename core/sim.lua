@@ -105,5 +105,305 @@
 --   { type = "won" }
 --   { type = "over", reason = "lock" | "floor" }
 -- Events are for presentation only; they are not stored in the state.
+--
+-- Details the above leaves open, as implemented:
+--   * left and right on the same tick: left is tried first, then right; rotateUp and
+--     rotateDown on the same tick both apply (in that order).
+--   * a hard drop emits "moved" (cause "hard") only when the piece actually moved.
+--   * a lock that ends the game emits only { type = "over", reason = "lock" } (no "locked")
+--     and calls no score function. In "won" and "over" piece is nil.
+--   * "fell" carries the round number of the clear it follows.
+--   * view.board given to checkObjectives is a copy of the board.
+--   * level.map must be exactly opts.w wide, a timer level must have a numeric
+--     countDownSpeed, opts.config may only name keys of sim.defaults, and newPiece must
+--     return three numbers; anything else is an error from sim.new / sim.step.
 
-error("core.sim: not implemented yet (see the contract above and tests/core)")
+local cell    = require("core.cell")
+local board   = require("core.board")
+local rng     = require("core.rng")
+local resolve = require("core.resolve")
+local gravity = require("core.gravity")
+local score   = require("core.score")
+
+local sim = {}
+
+sim.defaults = {
+  fallTicks      = 45,
+  lockTicks      = 42,
+  softLockTicks  = 6,
+  clearTicks     = 30,
+  settleTicks    = 12,
+  countdownStart = 6600,
+}
+
+-- Private counters kept in the state (all numbers):
+--   fallCount   ticks since the piece last fell (step 6)
+--   restCount   the rest counter (steps 4 and 7)
+--   phaseCount  ticks spent in the current "clearing" or "settling" phase
+--   round       resolve rounds since the last lock
+--   spawnX      column of the piece that locked last; the next piece spawns there
+
+-- Draws a piece: three colours from the generator, then level.newPiece. Updates state.seed.
+local function drawPiece(state, index)
+  local seed = state.seed
+  local cells = {}
+  for i = 1, 3 do
+    local color
+    seed, color = rng.int(seed, 6)
+    cells[i] = cell.normal{ color = color }
+  end
+  local ctx = {
+    index = index,
+    cells = cells,
+    random = function(n)
+      local value
+      if n then seed, value = rng.int(seed, n) else seed, value = rng.float(seed) end
+      return value
+    end,
+  }
+  local piece = state.level.newPiece and state.level.newPiece(ctx) or ctx.cells
+  state.seed = seed
+  if type(piece) ~= "table" then error("core.sim: level.newPiece must return three cells", 3) end
+  for i = 1, 3 do
+    if type(piece[i]) ~= "number" then error("core.sim: level.newPiece must return three cells", 3) end
+  end
+  return { piece[1], piece[2], piece[3] }
+end
+
+local function pieceEvent(piece)
+  return { x = piece.x, y = piece.y, cells = { piece.cells[1], piece.cells[2], piece.cells[3] } }
+end
+
+local function fits(state, x, y)
+  for i = 0, 2 do
+    if not board.isFree(state.board, x, y + i) then return false end
+  end
+  return true
+end
+
+local function canMoveDown(state)
+  return fits(state, state.piece.x, state.piece.y + 1)
+end
+
+local function spawn(state, events)
+  state.piece = { x = state.spawnX, y = 1, cells = state.next }
+  state.pieces = state.pieces + 1
+  state.next = drawPiece(state, state.pieces + 1)
+  state.fallCount, state.restCount = 0, 0
+  state.phase = "falling"
+  events[#events + 1] = { type = "spawned", piece = pieceEvent(state.piece) }
+end
+
+local function gameOver(state, events, reason)
+  state.phase = "over"
+  state.piece = nil
+  events[#events + 1] = { type = "over", reason = reason }
+end
+
+local function won(state)
+  local check = state.level.checkObjectives
+  if not check then return false end
+  local s = state.score
+  return check{ levelMatches = s.levelMatches, matches = s.matches, score = s.score,
+                pieces = state.pieces, selectedCount = board.selectedCount(state.board),
+                board = board.copy(state.board) } == true
+end
+
+local function resolveRound(state, events)
+  local result = resolve.round(state.board, state.level.mins)
+  if not result then
+    if won(state) then
+      state.phase = "won"
+      state.piece = nil
+      events[#events + 1] = { type = "won" }
+    else
+      spawn(state, events)
+    end
+    return
+  end
+  state.round = state.round + 1
+  score.round(state.score, result, state.level.mins)
+  if state.level.timer then state.countdown = state.config.countdownStart end
+  state.phase = "clearing"
+  state.phaseCount = 0
+  state.piece = nil
+  events[#events + 1] = { type = "cleared", round = state.round, result = result }
+end
+
+local function lock(state, events, hard)
+  local p = state.piece
+  if not fits(state, p.x, p.y) then return gameOver(state, events, "lock") end
+  for i = 1, 3 do board.set(state.board, p.x, p.y + i - 1, p.cells[i]) end
+  events[#events + 1] = { type = "locked", x = p.x, y = p.y,
+                          cells = { p.cells[1], p.cells[2], p.cells[3] }, hard = hard }
+  score.lock(state.score, hard, state.board.h)
+  state.piece = nil
+  state.spawnX = p.x
+  state.round = 0
+  resolveRound(state, events)
+end
+
+-- step 5: the floor rises one row.
+local function riseFloor(state, events)
+  local b = state.board
+  for x = 1, b.w do
+    if board.get(b, x, 1) ~= cell.HOLE then return gameOver(state, events, "floor") end
+  end
+  for y = 1, b.h - 1 do
+    for x = 1, b.w do board.set(b, x, y, board.get(b, x, y + 1)) end
+  end
+  for x = 1, b.w do board.set(b, x, b.h, cell.wall()) end
+  state.countdown = state.config.countdownStart
+  events[#events + 1] = { type = "floorRose" }
+  if state.piece.y > 1 then
+    state.piece.y = state.piece.y - 1
+    events[#events + 1] = { type = "moved", dx = 0, dy = -1, cause = "floor" }
+  end
+end
+
+local function stepFalling(state, input, events)
+  local p, config = state.piece, state.config
+
+  -- 1. rotation
+  if input.rotateUp then
+    p.cells = { p.cells[2], p.cells[3], p.cells[1] }
+    events[#events + 1] = { type = "rotated", dir = "up" }
+  end
+  if input.rotateDown then
+    p.cells = { p.cells[3], p.cells[1], p.cells[2] }
+    events[#events + 1] = { type = "rotated", dir = "down" }
+  end
+
+  -- 2. sideways
+  for _, dx in ipairs{ input.left and -1 or 0, input.right and 1 or 0 } do
+    local x = p.x + dx
+    if dx ~= 0 and x >= 1 and x <= state.board.w and (p.y == 1 or fits(state, x, p.y)) then
+      p.x = x
+      events[#events + 1] = { type = "moved", dx = dx, dy = 0, cause = "input" }
+    end
+  end
+
+  -- 3. hard drop
+  if input.hardDrop then
+    local y0 = p.y
+    while canMoveDown(state) do p.y = p.y + 1 end
+    if p.y > y0 then events[#events + 1] = { type = "moved", dx = 0, dy = p.y - y0, cause = "hard" } end
+    return lock(state, events, true)
+  end
+
+  -- 4. soft drop
+  if input.softDrop then
+    if canMoveDown(state) then
+      p.y = p.y + 1
+      score.softDrop(state.score)
+      state.fallCount = 0
+      events[#events + 1] = { type = "moved", dx = 0, dy = 1, cause = "soft" }
+    else
+      state.restCount = state.restCount + config.softLockTicks
+    end
+  end
+
+  -- 5. countdown
+  if state.level.timer then
+    state.countdown = state.countdown - state.level.countDownSpeed
+    if state.countdown <= 0 then
+      riseFloor(state, events)
+      if state.phase == "over" then return end
+    end
+  end
+
+  -- 6. fall
+  state.fallCount = state.fallCount + 1
+  if state.fallCount >= config.fallTicks then
+    state.fallCount = 0
+    if canMoveDown(state) then
+      p.y = p.y + 1
+      events[#events + 1] = { type = "moved", dx = 0, dy = 1, cause = "fall" }
+    end
+  end
+
+  -- 7. rest
+  if canMoveDown(state) then
+    state.restCount = 0
+  else
+    state.restCount = state.restCount + 1
+  end
+  if state.restCount > config.lockTicks then lock(state, events, false) end
+end
+
+function sim.new(level, opts)
+  opts = opts or {}
+  local config = {}
+  for k, v in pairs(sim.defaults) do config[k] = v end
+  for k, v in pairs(opts.config or {}) do
+    if sim.defaults[k] == nil then error("core.sim: unknown config key '" .. tostring(k) .. "'", 2) end
+    config[k] = v
+  end
+  if level.timer and type(level.countDownSpeed) ~= "number" then
+    error("core.sim: a timer level needs a countDownSpeed", 2)
+  end
+
+  local w, h = opts.w or 9, opts.h or 21
+  local b = board.new(w, h)
+  if level.map then
+    b = board.parse(level.map, level.legend, h)
+    if b.w ~= w then error(string.format("core.sim: the level map is %d wide, the board %d", b.w, w), 2) end
+  end
+
+  local state = {
+    tick = 0, phase = "falling", board = b, pieces = 1, seed = rng.seed(opts.seed or 1),
+    score = score.new(), countdown = level.timer and config.countdownStart or nil,
+    level = level, config = config,
+    fallCount = 0, restCount = 0, phaseCount = 0, round = 0, spawnX = math.floor(w / 2 + 0.5),
+  }
+  state.piece = { x = state.spawnX, y = 1, cells = drawPiece(state, 1) }
+  state.next = drawPiece(state, 2)
+  return state
+end
+
+function sim.step(state, input)
+  if state.phase == "won" or state.phase == "over" then return {} end
+  input = input or {}
+  local events = {}
+  state.tick = state.tick + 1
+
+  if state.phase == "falling" then
+    stepFalling(state, input, events)
+  elseif state.phase == "clearing" then
+    state.phaseCount = state.phaseCount + 1
+    if state.phaseCount >= state.config.clearTicks then
+      local moves = gravity.apply(state.board)
+      if #moves > 0 then
+        events[#events + 1] = { type = "fell", round = state.round, moves = moves }
+        state.phase = "settling"
+        state.phaseCount = 0
+      else
+        resolveRound(state, events)
+      end
+    end
+  elseif state.phase == "settling" then
+    state.phaseCount = state.phaseCount + 1
+    if state.phaseCount >= state.config.settleTicks then resolveRound(state, events) end
+  end
+  return events
+end
+
+-- a deep copy of plain data; the level is shared, not copied.
+local function copy(value)
+  if type(value) ~= "table" then return value end
+  local out = {}
+  for k, v in pairs(value) do
+    if k == "level" then out[k] = v else out[k] = copy(v) end
+  end
+  return out
+end
+
+function sim.snapshot(state)
+  return copy(state)
+end
+
+function sim.restore(snapshot)
+  return copy(snapshot)
+end
+
+return sim
