@@ -29,7 +29,7 @@ local function soundMenu(returnTo)
 
   local resolution = self.add(modes)
   local window = self.add{{label="Fullscreen", data="fullscreen", selected=SCREEN_FULLSCREEN}, {label="Windowed", data="windowed", selected=(not SCREEN_FULLSCREEN)}}
-  local vsync = self.add{{label="Enable Vertical Sync", selected=SCREEN_VSYNC, data=true}, {label="Disable Vertical Sync", selected=SCREEN_VSYNC, data=false}}
+  local vsync = self.add{{label="Enable Vertical Sync", selected=SCREEN_VSYNC, data=true}, {label="Disable Vertical Sync", selected=(not SCREEN_VSYNC), data=false}}
 
   local msaa = {} do
     for _, val in ipairs{0, 2, 4, 8} do
