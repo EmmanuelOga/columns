@@ -54,7 +54,10 @@ end
 function Gen:oneIn(n) return self:int(1, n) == 1 end
 function Gen:bool() return self:int(1, 2) == 1 end
 function Gen:pick(list) return list[self:int(1, #list)] end
-function Gen:seed() return self:int(1, 2147483646) end
+function Gen:seed()
+  self.s = rng.next(self.s)
+  return self.s
+end
 
 function prop.scale()
   local s = tonumber(os.getenv("PROP_SCALE") or "")

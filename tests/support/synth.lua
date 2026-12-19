@@ -75,6 +75,24 @@ function synth.legend(source)
   return assert(loadstring("local cell = ...; return " .. source))(cell)
 end
 
+-- a real level's map, run lengths and timer with a generous piece generator (wilds, burn gems,
+-- bombs, stays), so the special content of its map (boxed bombs, pinned gems, selected gems)
+-- is reached far more often than with its own pieces.
+function synth.variant(g, level, number)
+  local b = board.parse(level.map or "|.........|", level.legend, 21)
+  if not level.map then b = board.new(9, 21) end
+  local map, legendSource = show.map(b)
+  local selected = board.selectedCount(b) > 0
+  local spec = { w = 9, h = 21, base = number, mins = level.mins, timer = level.timer, countDownSpeed = level.countDownSpeed,
+                 map = map, legendSource = legendSource,
+                 odds = { wild = g:pick{ 4, 8 }, burn = g:pick{ 5, 10 }, obstacle = 30, bomb = g:pick{ 4, 8 },
+                          stays = g:pick{ 0, 10 }, colors = 6 },
+                 objective = selected and "selected" or "matches", matchesNeeded = g:pick{ 50, 100 } }
+  if not level.map then spec.map, spec.legendSource = nil, nil end
+  spec.legend = spec.legendSource and synth.legend(spec.legendSource) or nil
+  return spec
+end
+
 local function oneIn(ctx, n) return n > 0 and ctx.random(n) == 1 end
 
 function synth.build(spec)

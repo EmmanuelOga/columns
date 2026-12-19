@@ -16,6 +16,10 @@
 --   --shrink N      seconds spent shrinking a failure at most (default 120)
 --   --quiet         no coverage table
 --
+-- Games: the 16 real levels with their own pieces; "variants" (labelled v<level>): a real level's
+-- map, run lengths and timer with a generous piece generator, so its special content is reached
+-- often; synthetic levels (random maps, tiny boards, short phases, fast timers).
+--
 -- Deterministic: game i of a run started at seed S is always the same game (level, seed, style
 -- and inputs); only how many games fit in the time depends on the machine.
 
@@ -56,10 +60,21 @@ local function setup(i)
   local seed = prop.caseSeed(args.seed, i)
   local g = prop.gen(seed)
   local choice = args.level
-  if not choice then choice = g:oneIn(3) and "synth" or g:pick(levels.NUMBERS) end
+  if not choice then
+    local r = g:int(1, 20)
+    choice = r <= 6 and "synth" or r <= 9 and "variant" or g:pick(levels.NUMBERS)
+  elseif choice ~= "synth" and g:oneIn(4) then
+    choice = "variant"
+  end
   local gameSeed = g:seed()
   local game = { index = i, seed = gameSeed, style = g:pick(policy.STYLES), g = prop.gen(g:seed()) }
-  if choice == "synth" then
+  if choice == "variant" then
+    local base = args.level or g:pick(levels.NUMBERS)
+    game.spec = synth.variant(g, levels.load(base), base)
+    game.level = synth.build(game.spec)
+    game.opts = synth.opts(game.spec, gameSeed)
+    game.label = "v" .. tostring(base)
+  elseif choice == "synth" then
     game.spec = synth.spec(g)
     game.level = synth.build(game.spec)
     game.opts = synth.opts(game.spec, gameSeed)
@@ -143,6 +158,7 @@ local COLUMNS = {
 
 local stats, labels = {}, {}
 for _, n in ipairs(levels.NUMBERS) do labels[#labels + 1] = tostring(n) end
+for _, n in ipairs(levels.NUMBERS) do labels[#labels + 1] = "v" .. tostring(n) end
 labels[#labels + 1] = "synth"
 local total = {}
 

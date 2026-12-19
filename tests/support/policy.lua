@@ -14,7 +14,8 @@
 
 local cell  = require("core.cell")
 local board = require("core.board")
-local match = require("core.match")
+local resolve = require("core.resolve")
+local gravity = require("core.gravity")
 
 local policy = {}
 
@@ -38,7 +39,34 @@ local function landing(b, x)
   return y
 end
 
--- the best (column, rotations) for the piece: most cells cleared, then lowest landing.
+-- what placing cells at (x, y) does: the whole resolution played on a copy of the board.
+local function evaluate(state, x, y, cells)
+  local b = board.copy(state.board)
+  for i = 1, 3 do b[(y + i - 2) * b.w + x] = cells[i] end
+  local value = 0
+  for _ = 1, 12 do
+    local r = resolve.round(b, state.level.mins)
+    if not r then break end
+    for _, c in ipairs(r.cleared) do
+      value = value + 10
+      if cell.selected(c.before) and c.after == cell.HOLE then value = value + 400 end
+      if cell.pinned(c.before) then value = value + 100 end
+    end
+    gravity.apply(b)
+  end
+  -- keep the pile low: the highest cell of the board
+  for i = 1, b.w * b.h do
+    if b[i] ~= cell.HOLE and not cell.pinned(b[i]) then
+      local top = math.ceil(i / b.w)
+      value = value + top * 2
+      if top <= 4 then value = value - 200 end
+      break
+    end
+  end
+  return value
+end
+
+-- the best (column, rotations) for the piece: most cleared (selected gems above all), then a low pile.
 local function plan(state, g)
   local b, p = state.board, state.piece
   local best, bestScore = nil, -math.huge
@@ -47,10 +75,7 @@ local function plan(state, g)
     if y then
       local cells = p.cells
       for r = 0, 2 do
-        local trial = board.copy(b)
-        for i = 1, 3 do trial[(y + i - 2) * b.w + x] = cells[i] end
-        local score = match.find(trial, state.level.mins).count * 100 + y * 2 + g:int(0, 3)
-        for i = 1, 3 do if cell.kind(cells[i]) == "burn" then score = score + 50 end end
+        local score = evaluate(state, x, y, cells) + g:int(0, 3)
         if score > bestScore then best, bestScore = { x = x, r = r }, score end
         cells = { cells[2], cells[3], cells[1] }
       end
