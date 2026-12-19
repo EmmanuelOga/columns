@@ -7,9 +7,84 @@ lua = "5.1"
 description = "Static checks with luacheck (config: .luacheckrc)"
 run = "luacheck ."
 
+# mise run test: fast (the parts run in parallel). mise run test-full: the same at a larger
+# scale (a few minutes). mise run smoke is the separate, slow LÖVE check.
 [tasks.test]
-description = "Run the telescope tests (with the property tests) and a short fixed-seed fuzz run"
-run = ["tsc --load=tests/helper.lua tests/*_test.lua", "tsc tests/core/*_test.lua", "lua tools/fuzz.lua --games 6 --seed 1 --max-ticks 2500 --shrink 30 --quiet"]
+description = "Unit and property tests, a short fuzz run and the headless end-to-end games, in parallel"
+depends = ["test:unit-a", "test:unit-b", "test:core", "test:fuzz", "test:e2e-1", "test:e2e-2", "test:e2e-3"]
+
+[tasks."test:unit-a"]
+hide = true
+run = "tsc --load=tests/helper.lua tests/[a-q]*_test.lua"
+
+[tasks."test:unit-b"]
+hide = true
+run = "tsc --load=tests/helper.lua tests/[r-z]*_test.lua"
+
+[tasks."test:core"]
+hide = true
+run = "tsc tests/core/*_test.lua"
+
+[tasks."test:fuzz"]
+hide = true
+run = "lua tools/fuzz.lua --games 6 --seed 1 --max-ticks 1500 --shrink 30 --quiet"
+
+[tasks."test:e2e-1"]
+hide = true
+env = { E2E_PART = "1/3" }
+run = "tsc tests/e2e/*_test.lua"
+
+[tasks."test:e2e-2"]
+hide = true
+env = { E2E_PART = "2/3" }
+run = "tsc tests/e2e/*_test.lua"
+
+[tasks."test:e2e-3"]
+hide = true
+env = { E2E_PART = "3/3" }
+run = "tsc tests/e2e/*_test.lua"
+
+[tasks.test-full]
+description = "Everything at a larger scale: 5x the property cases, 4 games a level end to end, 2 x 3 minutes of fuzzing"
+depends = ["test-full:unit", "test-full:core", "test-full:fuzz-1", "test-full:fuzz-2", "test-full:e2e-1", "test-full:e2e-2", "test-full:e2e-3", "test-full:e2e-4"]
+
+[tasks."test-full:unit"]
+hide = true
+env = { PROP_SCALE = "5" }
+run = "tsc --load=tests/helper.lua tests/*_test.lua"
+
+[tasks."test-full:core"]
+hide = true
+env = { PROP_SCALE = "5" }
+run = "tsc tests/core/*_test.lua"
+
+[tasks."test-full:fuzz-1"]
+hide = true
+run = "lua tools/fuzz.lua --seconds 180 --seed 11 --quiet"
+
+[tasks."test-full:fuzz-2"]
+hide = true
+run = "lua tools/fuzz.lua --seconds 180 --seed 12 --quiet"
+
+[tasks."test-full:e2e-1"]
+hide = true
+env = { E2E_PART = "1/4", E2E_SCALE = "4" }
+run = "tsc tests/e2e/*_test.lua"
+
+[tasks."test-full:e2e-2"]
+hide = true
+env = { E2E_PART = "2/4", E2E_SCALE = "4" }
+run = "tsc tests/e2e/*_test.lua"
+
+[tasks."test-full:e2e-3"]
+hide = true
+env = { E2E_PART = "3/4", E2E_SCALE = "4" }
+run = "tsc tests/e2e/*_test.lua"
+
+[tasks."test-full:e2e-4"]
+hide = true
+env = { E2E_PART = "4/4", E2E_SCALE = "4" }
+run = "tsc tests/e2e/*_test.lua"
 
 [tasks.fuzz]
 description = "Fuzz the game headless (plain Lua): mise run fuzz -- --seconds 600 --seed 7 --level 5 --verbose"
