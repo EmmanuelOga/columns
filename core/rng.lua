@@ -12,4 +12,31 @@
 -- The simulation keeps the seed in its state (state.seed), which is what makes rewind and
 -- replay exact. Nothing in core/ may call math.random.
 
-error("core.rng: not implemented yet (see the contract above and tests/core)")
+
+local rng = {}
+
+local M = 2147483647
+local A = 48271
+
+function rng.seed(n)
+  if type(n) ~= "number" then error("core.rng: seed must be a number", 2) end
+  local s = math.floor(n) % M
+  if s == 0 then s = 1 end -- 0 is the generator's fixed point
+  return s
+end
+
+function rng.next(seed)
+  return (seed * A) % M
+end
+
+function rng.float(seed)
+  local s = rng.next(seed)
+  return s, (s - 1) / (M - 1)
+end
+
+function rng.int(seed, n)
+  local s, x = rng.float(seed)
+  return s, math.floor(x * n) + 1
+end
+
+return rng

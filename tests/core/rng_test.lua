@@ -20,7 +20,8 @@ context("core.rng", function()
   end)
 
   test("floats are in [0, 1) and ints in 1..n", function()
-    local s, x, k = rng.seed(42), nil, nil
+    local s = rng.seed(42)
+    local x, k
     local seen = {}
     for _ = 1, 2000 do
       s, x = rng.float(s)
