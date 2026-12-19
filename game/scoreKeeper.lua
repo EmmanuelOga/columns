@@ -125,9 +125,9 @@ local function scoreKeeper()
 
     local selectedCount = board.selectedCount()
 
-    if selectedcount ~= lastselectedcount then
-      lastselectedcount = selectedcount
-      if selectedcount == 0 then m("no selected gems left!") else m(selectedcount .. " selected gems left.") end
+    if selectedCount ~= lastSelectedCount then
+      lastSelectedCount = selectedCount
+      if selectedCount == 0 then m("no selected gems left!") else m(selectedCount .. " selected gems left.") end
     end
 
     if self.levelMatches ~= lastMatches then
