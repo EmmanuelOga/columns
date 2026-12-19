@@ -21,7 +21,6 @@ local timing = require('utils.timing')
 local sounds = require('game.sounds')
 local scoreKeeper = require('game.scoreKeeper')
 local levelLoader = require('game.levelLoader')
-local progress = require('game.progress')
 
 local particles = require('game.render.bursts')
 local osd    = require('game.render.osd')
@@ -63,7 +62,7 @@ local function singlePlayer(levelNumber, prevScores)
     sound = sounds.sfx,
     rewindSound = sounds.rewindCue,
     save = recordings.save,
-    reach = progress.reach,
+    -- (no reach: the progress is saved by the next level menu, game.menus.next, as it always was)
   }
   local options = {
     hidden = K.HIDDEN_LINES, infoLines = K.NUM_MESSAGES, colors = K.NUM_GEMS,

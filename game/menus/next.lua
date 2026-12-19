@@ -13,7 +13,7 @@ local function mainMenu(game)
 
   self.onEnter = function()
     chunky.setMode('interference')
-    -- (the progress was saved by game.app when the level was won)
+    require('game.progress').reach(nextLevel or game.level.number + 1)
   end
 
   if theEnd then
