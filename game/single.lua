@@ -1,11 +1,16 @@
 -- game.single: the single player game screen.
 --
--- It owns one core.sim state and is the only caller of sim.step; nothing here writes to the
+-- It owns one game.session (the core.sim state, its rewind checkpoints, the animations and the
+-- recording of the game) and is the only caller of session.tick; nothing here writes to the
 -- state. A rewind (game.history) replaces the whole state with one restored from a
--- checkpoint; every reader goes through the `state` variable below (getState, the score
--- keeper's attach, the renderers' arguments), so they all see the new one. Everything on screen is a function of that state, of the events sim.step returned
+-- checkpoint; every reader goes through `game.state` (getState, the score keeper's attach,
+-- the renderers' arguments), so they all see the new one. Everything on screen is a function of that state, of the events sim.step returned
 -- and of presentation-only animation state (game.anim, particles, messages, shake), which
 -- resetPresentation() clears so the screen can be redrawn from the state alone.
+--
+-- The recording (game.recording) is saved into the save directory's recordings/ (game.recordings)
+-- whenever the screen is left (pause, game over, next level, restart, exit), on quit, and when
+-- the player presses the MARK key ("that looked wrong"): tools/replay.lua replays it headless.
 --
 -- Time: love.update adds dt to a backlog and runs one sim tick per 1/60 s (game.input turns
 -- key presses into that tick's actions); the backlog is capped so a stall does not cause a
@@ -13,12 +18,11 @@
 local K = require('game.constants')
 local LG = love.graphics
 
-local sim   = require('core.sim')
 local cell  = require('core.cell')
 local input = require('game.input')
-local anim  = require('game.anim')
 local view  = require('game.view')
-local history = require('game.history')
+local session = require('game.session')
+local recordings = require('game.recordings')
 
 local timing = require('utils.timing')
 local sounds = require('game.sounds')
@@ -47,7 +51,7 @@ local SMOKE_SEED = os.getenv("COLUMNS_SMOKE") == "1" and 20261218 or nil
 -- K.KEYS_SINGLE names -> game.input actions.
 local KEY_ACTIONS = {
   LEFT = "left", RIGHT = "right", RUP = "rotateUp", RDOWN = "rotateDown", DOWN = "softDrop", DROP = "hardDrop",
-  REWIND = "rewind",
+  REWIND = "rewind", MARK = "mark",
 }
 
 local function actionFor(key)
@@ -67,39 +71,50 @@ local function singlePlayer(levelNumber, prevScores)
   local level = levelLoader(levelNumber or 1)
   if not level then error("game.single: there is no level " .. tostring(levelNumber)) end
 
-  local state = sim.new(level, { seed = SMOKE_SEED or os.time(), w = K.BOARD_WIDTH, h = K.BOARD_HEIGHT })
+  local game = session.new(level, { seed = SMOKE_SEED or os.time(), w = K.BOARD_WIDTH, h = K.BOARD_HEIGHT,
+                                    levelNumber = levelNumber or 1, version = COLUMNS_VERSION })
 
   local self = { level = level, scores = prevScores or scoreKeeper() }
-  self.scores.attach(state)
+  self.scores.attach(game.state)
 
   -- read-only access for the pause menu and the smoke test.
-  function self.getState() return state end
+  function self.getState() return game.state end
+  function self.getSession() return game end
 
   -- what the timer window shows.
   function self.countdown()
-    return view.countdownDisplay(state.countdown, state.config.countdownStart, K.TIMER.MAX_TIME)
+    return view.countdownDisplay(game.state.countdown, game.state.config.countdownStart, K.TIMER.MAX_TIME)
   end
 
   local keys     = input.new()
-  local fx       = anim.new()
   local messages = require("game.messages")()
   local quake    = require("game.quake")()
   local backlog  = 0
-  local finale   -- the end of the clearing phase: { tick, cells, burn }
   local background = level.background
   local keyRepeat  -- LÖVE's key repeat setting before this screen
+  local recordingName -- the file the recording of this game is saved to (chosen on the first save)
 
-  -- checkpoints for rewinding: the start of the level, then every spawned piece.
-  local checkpoints = history.new()
-  history.record(checkpoints, state)
+  -- writes the recording; a failure is printed and otherwise ignored.
+  function self.saveRecording()
+    local ok, name = pcall(recordings.save, game.recording, game.state, recordingName)
+    if ok and name then
+      recordingName = name
+    elseif not ok then
+      print("Could not save the recording: " .. tostring(name))
+    end
+    return ok and name or nil
+  end
+
+  -- the checkpoints for rewinding (the start of the level, then every spawned piece) are
+  -- game.checkpoints.
   local clock = 0 -- ticks this screen has run, the sim's or not (the rewind cue's clock)
   local lastFlash, lastSound = -math.huge, -math.huge
 
   -- forget every running animation; the next draw shows the state alone.
   function self.resetPresentation()
-    anim.reset(fx)
+    session.resetPresentation(game)
     quake.quake = 0
-    backlog, finale = 0, nil
+    backlog = 0
   end
 
   -- a little less boredom in the endless mode. Randomize the bg every while.
@@ -127,28 +142,31 @@ local function singlePlayer(levelNumber, prevScores)
   end
 
   -- not after a level is won; from game over it brings the game back to life.
-  function self.canRewind() return state.phase ~= "won" end
+  function self.canRewind() return session.canRewind(game) end
 
   -- one rewind (game.history decides how far back). The abandoned future's animations,
   -- particles, big messages and info lines are dropped.
-  function self.rewind()
-    if not self.canRewind() then return false end
-    state = history.rewind(checkpoints, state)
-    self.scores.attach(state)
+  local function afterRewind()
+    self.scores.attach(game.state)
     self.scores.rewound()
     self.resetPresentation()
     bt.clear()
     osd.clear()
     messages.clear()
     for _, m in ipairs(self.scores.startMessages()) do self.addMessage(m.text, m.high) end
-    self.addMessage("Rewind: piece " .. state.pieces)
+    self.addMessage("Rewind: piece " .. game.state.pieces)
     rewindCue()
+  end
+
+  function self.rewind()
+    if not session.rewind(game) then return false end
+    afterRewind()
     return true
   end
 
   local function burst(c)
     if c.y <= K.HIDDEN_LINES then return end
-    local time = state.config.clearTicks * STEP
+    local time = game.state.config.clearTicks * STEP
     local color = cell.color(c.before)
     if color > 0 then
       bt.explode(color, c.x, c.y - K.HIDDEN_LINES, time)
@@ -160,15 +178,10 @@ local function singlePlayer(levelNumber, prevScores)
     end
   end
 
+  -- the animations and the finale were started by session.step.
   local function onCleared(e)
-    anim.cleared(fx, e, state.tick, state.config.clearTicks)
     sounds.sfx("crackers")
-    local burned = false
-    for _, c in ipairs(e.result.cleared) do
-      if cell.kind(c.before) == "burn" then burned = true end
-      burst(c)
-    end
-    finale = { tick = state.tick + state.config.clearTicks, cells = #e.result.cleared, burn = burned }
+    for _, c in ipairs(e.result.cleared) do burst(c) end
 
     local msgs, effects = self.scores.clearedMessages(e)
     for _, m in ipairs(msgs) do self.addMessage(m.text, m.high) end
@@ -187,8 +200,6 @@ local function singlePlayer(levelNumber, prevScores)
         sounds.sfx("drop", random() * 0.5 + 1.5)
       elseif t == "cleared" then
         onCleared(e)
-      elseif t == "fell" then
-        anim.fell(fx, e, state.tick, state.config.settleTicks)
       elseif t == "floorRose" then
         sounds.sfx("floor")
       elseif t == "won" then
@@ -209,9 +220,12 @@ local function singlePlayer(levelNumber, prevScores)
     love.keyboard.setKeyRepeat(false)
     input.reset(keys) -- keys released while away (e.g. in the pause menu) are forgotten
     backlog = 0
+    recordings.setActive(self.saveRecording) -- saved on quit
   end
 
   self.onExit = function()
+    self.saveRecording()
+    recordings.setActive(nil)
     sounds.shuffleTime = false -- make sure shuffle gets reseted after exiting the game state.
     osd.clear()
     if keyRepeat ~= nil then love.keyboard.setKeyRepeat(keyRepeat) end
@@ -219,7 +233,7 @@ local function singlePlayer(levelNumber, prevScores)
 
   self.draw = function()
     local alpha = backlog / STEP
-    local now = state.tick + alpha
+    local now = game.state.tick + alpha
 
     LG.push()
 
@@ -228,11 +242,11 @@ local function singlePlayer(levelNumber, prevScores)
       time = self.countdown(),
       level = level,
       info = messages.info,
-      next = state.next,
-      stats = view.colorStats(state.board, K.NUM_GEMS),
-      danger = view.danger(state.board, K.COLUMN_HEIGHT),
+      next = game.state.next,
+      stats = view.colorStats(game.state.board, K.NUM_GEMS),
+      danger = view.danger(game.state.board, K.COLUMN_HEIGHT),
     })
-    rboard.render(state, fx, now, alpha, K.SINGLE.BOARD.x, K.SINGLE.BOARD.y)
+    rboard.render(game.state, game.fx, now, alpha, K.SINGLE.BOARD.x, K.SINGLE.BOARD.y)
 
     LG.setBlendMode("add")
     if K.PARTICLES_ENABLED then bt.render(K.SINGLE.BOARD.x, K.SINGLE.BOARD.y) end
@@ -251,32 +265,26 @@ local function singlePlayer(levelNumber, prevScores)
     require("game.render.gems.arrows"), require('game.render.gems.burn'), require("game.render.globalTweens")
   }
   self.update = function(dt)
+    local state = game.state
     if state.phase == "won" or osd.size() == 0 then chunky.setMode(background) end
 
     backlog = math.min(backlog + dt, MAX_BACKLOG)
     while backlog >= STEP do
       backlog = backlog - STEP
       clock = clock + 1
-      local actions = input.tick(keys)
-      local rewind = actions.rewind
-      actions.rewind = nil -- not a sim action
-      if rewind and self.canRewind() then
-        self.rewind()
-      elseif not input.held(keys, "rewind") then -- the game waits while the rewind key is down
-        local events = sim.step(state, actions)
-        history.observe(checkpoints, state, events)
-        handle(events)
-      end
+      local events, rewound = session.tick(game, keys)
+      if rewound then afterRewind() elseif events then handle(events) end
     end
+    state = game.state
 
     -- the cleared cells are gone: the crash, the thunder of a gem destroyer, the shake.
-    if finale and state.tick >= finale.tick then
+    local finale = session.takeFinale(game)
+    if finale then
       sounds.sfx("destroy")
       if finale.burn then rthunder.trigger() end
       quake.shake(finale.cells * 0.1)
-      finale = nil
     end
-    anim.prune(fx, state.tick)
+    session.prune(game)
 
     if chunkySetter then chunkySetter(dt) end
     for _, u in ipairs(UPDATABLES) do u.update(dt) end
@@ -295,8 +303,14 @@ local function singlePlayer(levelNumber, prevScores)
   self.keypressed = function(key)
     if key == 'escape' then return require('game.menus.pause')(self) end
     local action = actionFor(key)
-    if state.phase == "won" then return end
-    if state.phase == "over" and action ~= "rewind" then return end
+    -- "that looked wrong": a mark in the recording, saved at once. Not a game action.
+    if action == "mark" then
+      local tick = session.mark(game)
+      self.addMessage("Marked tick " .. tick .. " for review")
+      self.saveRecording()
+      return
+    end
+    if not session.accepts(game, action) then return end
 
     self.scores.keyPress()
     if action then input.press(keys, action) end
@@ -304,7 +318,7 @@ local function singlePlayer(levelNumber, prevScores)
 
   self.keyreleased = function(key)
     local action = actionFor(key)
-    if action then input.release(keys, action) end
+    if action and action ~= "mark" then input.release(keys, action) end
   end
 
   self.resetPresentation()

@@ -21,6 +21,7 @@ local function mainMenu(returnTo)
     { "RUP"   , "Rotating Up" },
     { "RDOWN" , "Rotating Down" },
     { "REWIND", "Rewinding" },
+    { "MARK"  , "Marking for Review" },
   }
 
   function self.draw()

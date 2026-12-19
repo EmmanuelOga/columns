@@ -83,6 +83,8 @@ end
 
 -- closing the window (or Exit) never loses the settings; a failed write is only printed.
 function love.quit()
+  local ok, err = pcall(require("game.recordings").saveActive) -- the game being played
+  if not ok then print("Could not save the recording: " .. tostring(err)) end
   K.store()
   display.save()
   return false

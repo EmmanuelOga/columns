@@ -19,7 +19,7 @@ K.store = function()
 end
 
 -- puts saved settings over the current (default) ones. A table setting is merged key by
--- key, so an entry added after the settings were saved (e.g. KEYS_SINGLE.REWIND) keeps its
+-- key, so an entry added after the settings were saved (e.g. KEYS_SINGLE.REWIND or MARK) keeps its
 -- default.
 K.applySettings = function(settings)
   for _, v in ipairs(STORABLES) do
@@ -76,6 +76,7 @@ K.defaults = function()
     DROP  = "space",
     RDOWN  = "lctrl",
     REWIND = "backspace",
+    MARK   = "f2", -- "that looked wrong": marks the tick in the game's recording
   }
 end
 

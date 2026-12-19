@@ -23,6 +23,13 @@ context("game.constants settings", function()
     assert_equal(K.SFX_VOLUME, 0.25)
   end)
 
+  test("MARK (that looked wrong) has a default key, also for settings saved before it existed", function()
+    assert_equal(K.KEYS_SINGLE.MARK, "f2")
+    K.applySettings{ KEYS_SINGLE = { RUP = "w", DOWN = "s", LEFT = "a", RIGHT = "d", DROP = "space", RDOWN = "q", REWIND = "r" } }
+    assert_equal(K.KEYS_SINGLE.MARK, "f2")
+    assert_equal(K.KEYS_SINGLE.REWIND, "r")
+  end)
+
   test("a saved REWIND key wins over the default", function()
     K.applySettings{ KEYS_SINGLE = { REWIND = "r" } }
     assert_equal(K.KEYS_SINGLE.REWIND, "r")
