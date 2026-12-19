@@ -187,6 +187,7 @@ local function gem(g, bx, by, col, row, c, G, alter)
   local x, y = bx + (col - 1) * 2, by + row - 1
   set(g, x, y, left, fg, bg, true)
   set(g, x + 1, y, right, fg, bg, true)
+  if g.occupied then g.occupied[(y - 1) * g.w + x], g.occupied[(y - 1) * g.w + x + 1] = true, true end
 end
 
 local function fmtScore(n)
@@ -227,7 +228,8 @@ function screen.game(g, data, info, o)
   local border = (data.thunder or 0) > 0.25 and BORDER_FLASH or BORDER
   frame(g, bx - 1, by - 1, bw, bh, border, G)
 
-  -- the gems, in drawing order
+  -- the gems, in drawing order (occupied: the cells a gem was drawn on)
+  g.occupied = {}
   for _, it in ipairs(data.gems) do
     local src = it.source
     local row = floor(it.y - hidden + 0.5)
@@ -252,6 +254,7 @@ function screen.game(g, data, info, o)
           local ch = G.shrink[k]
           local x, y = bx + (col - 1) * 2, by + row - 1
           set(g, x, y, ch, color, nil, true); set(g, x + 1, y, ch, color, nil, true)
+          g.occupied[(y - 1) * g.w + x], g.occupied[(y - 1) * g.w + x + 1] = true, true
         end
       elseif src == "flash" then
         if (it.p or 1) < 0.5 then
@@ -261,7 +264,8 @@ function screen.game(g, data, info, o)
     end
   end
 
-  -- particles: x, y in gem units from the board's top left corner; on empty cells only
+  -- particles: x, y in gem units from the board's top left corner; on empty cells only (no gem
+  -- on the board, nothing written outside it)
   local P = data.particles
   if P then
     for i = 1, P.n or 0 do
@@ -273,13 +277,16 @@ function screen.game(g, data, info, o)
         local x, y = bx + (col - 1) * 2 + half, by + row - 1
         local inside = col >= 1 and col <= cols and row >= 1 and row <= rows
         local i0 = (y - 1) * g.w + x
-        if x >= 1 and y >= 1 and x <= g.w and y <= g.h and (not inside or g.ch[i0] == " ") and not (x == bx - 1 or x == bx + cols * 2) then
+        local free = inside and not g.occupied[i0] or (not inside and g.ch[i0] == " " and g.bg[i0] == nil)
+        if x >= 1 and y >= 1 and x <= g.w and y <= g.h and free and not (x == bx - 1 or x == bx + cols * 2) then
           local ch = alpha > 0.66 and "*" or alpha > 0.33 and "+" or "."
           set(g, x, y, ch, screen.gemColor(P.color[i]), bgAt(g, x, y), alpha > 0.66)
         end
       end
     end
   end
+
+  g.occupied = nil
 
   -- the big message over the board: pos -1 above, 0 centred, 1 below
   if data.osd then
