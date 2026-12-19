@@ -189,6 +189,8 @@ function fakelove.install(o)
     function t.getDPIScale() return F.dpi end
     function t.setFilter(_, ...) record(t.__id .. ":setFilter", ...) end
     function t.getFilter() return "linear", "linear" end
+    function t.setMipmapFilter(_, ...) record(t.__id .. ":setMipmapFilter", ...) end
+    function t.getMipmapFilter() return nil end
     function t.setWrap(_, ...) record(t.__id .. ":setWrap", ...) end
     function t.release() t.released = true; return true end
     function t.replacePixels() record(t.__id .. ":replacePixels") end
