@@ -42,6 +42,7 @@ local function createSheet()
   sheet, quads = LG.newCanvas(sheetSize, sheetSize), {}
 
   sheet:renderTo(function()
+    LG.push("all")
     for i, color in ipairs(K.GEM_HSL_COLORS) do
       local quadsColor = {}
       for b = 1, 10 do
@@ -62,8 +63,8 @@ local function createSheet()
     x, y = K.GEM_SIZE, K.NUM_GEMS * K.GEM_SIZE
     fixed.render(x, y)
     quads.fixed = LG.newQuad(x, y, K.GEM_SIZE, K.GEM_SIZE, sheetSize, sheetSize)
+    LG.pop()
   end)
-  LG.setColor(1, 1, 1, 1)
 
   -- a canvas is a texture, the batch can use it directly. Room for the board, the piece and
   -- the cells vanishing on top of the board.
@@ -137,7 +138,7 @@ local function renderBoard(state, a, now, alpha, x0, y0)
     if not fits then
       LG.setColor(GT.red(), 0, 0, 1)
     else
-      LG.setColor(128/255, 128/255, 128/255, 1)
+      LG.setColor(love.math.colorFromBytes(128, 128, 128, 255))
     end
 
     dashedRectangle((piece.x - 1) * K.GEM_SIZE + x0,

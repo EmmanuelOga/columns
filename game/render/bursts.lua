@@ -14,17 +14,16 @@ local function glitterImage(r, g, b, alpha)
   local size = K.PARTICLES_BASE_SIZE
 
   canvas:renderTo(function()
+    LG.push("all")
     LG.setBlendMode("alpha")
     for i = 1, 32 do
       LG.setColor(r, g, b, (i * 128 / 32 + 64) / 255)
       LG.circle("fill", size / 2, size / 2, size / 4 + ( 8 - i / 2 ) * 4, 100)
     end
-    LG.push()
     LG.scale(size / unit, size / unit)
     glitter(r, g, b, alpha)
     LG.pop()
   end)
-  LG.setColor(1, 1, 1, 1)
   return canvas
 end
 

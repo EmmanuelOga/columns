@@ -19,20 +19,17 @@ local function scaleAround(x, y, scale)
   end
 end
 
--- this prints a text on the y coordinate centered across the screen.
--- for some reason I cannot get the same results with love.graphics.printf
+-- prints a text on the y coordinate centered across the screen, in the current colour over a
+-- black shadow.
 local function printCenter(text, y)
-  local f = LG.getFont()
-  local x = ( SCREEN_WIDTH - f:getWidth(text) ) / 2
+  local offset = LG.getFont():getWidth("X") / 10
 
-  local offset = f:getWidth("X") / 10
-  local r, g, b, a = love.graphics.getColor()
-
+  LG.push("all")
   LG.setColor(0, 0, 0)
-  LG.print(text, x + offset, y + offset)
+  LG.printf(text, offset, y + offset, SCREEN_WIDTH, "center")
+  LG.pop()
 
-  LG.setColor(r, g, b, a)
-  LG.print(text, x, y)
+  LG.printf(text, 0, y, SCREEN_WIDTH, "center")
 end
 
 -- draws a dashed polyline through points {x1, y1, x2, y2, ...}: `dash` units on,
