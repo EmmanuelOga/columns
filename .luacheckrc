@@ -35,7 +35,7 @@ files["tests"] = {
   },
 }
 
--- names injected by game/levelLoader.lua's wrapper
+-- names game/levelLoader.lua puts in a level's environment (besides the standard ones)
 files["levels"] = {
   read_globals = { "K", "gems", "columns", "probability", "mapParser", "random", "board" },
 }

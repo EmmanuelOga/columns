@@ -1,3 +1,38 @@
+local K = require("game.constants")
+local gems = require("columns.gems")
+local columns = require("columns.columns")
+local helpers = require("game.levelHelpers")
+
+local random = math.random
+
+-- The names a level file can see. Levels are plain Lua files that return a
+-- table; they run in this environment instead of the global one.
+local function levelEnv(board)
+  return {
+    -- game modules and helpers
+    K = K,
+    gems = gems,
+    columns = columns,
+    probability = helpers.probability,
+    mapParser = helpers.mapParser,
+    random = random,
+    board = board,
+
+    -- standard library
+    math = math,
+    string = string,
+    table = table,
+    ipairs = ipairs,
+    pairs = pairs,
+    tostring = tostring,
+    tonumber = tonumber,
+    type = type,
+  }
+end
+
+-- Loads a level by number (or "endless"). Returns false when there is no such
+-- level. board may be nil when the caller only wants to read the level's
+-- fields (its name, or whether it exists).
 local function levelLoader(board, number)
   local source
 
@@ -8,53 +43,34 @@ local function levelLoader(board, number)
   end
 
   print("looking for: ", source)
-  if love.filesystem.getInfo(source, "file") then
-    source = love.filesystem.read(source)
-  else
+  if not love.filesystem.getInfo(source, "file") then
     return false
   end
 
-  -- TODO there might be a better way to do this.
-  source = [[
-    local board = ...
+  -- syntax errors come back as a message carrying the file name and line.
+  local chunk, message = love.filesystem.load(source)
+  if not chunk then error(message, 0) end
+  setfenv(chunk, levelEnv(board))
 
-    local K = require("game.constants")
-    local gems = require("columns.gems")
-    local columns = require("columns.columns")
+  local level = chunk()
 
-    local helpers = require('game.levelHelpers')
-    local probability = helpers.probability
-    local mapParser = helpers.mapParser
+  -- the level's newColumn receives a fresh column of three random normal gems.
+  local levelNewColumn = level.newColumn
+  level.newColumn = function()
+    return levelNewColumn(columns{
+      board = board,
+      gems.normal{color = random(K.NUM_GEMS)},
+      gems.normal{color = random(K.NUM_GEMS)},
+      gems.normal{color = random(K.NUM_GEMS)},
+    })
+  end
 
-    local random = math.random
+  level.initBoard = function(board)
+    if board and level.boardMap then helpers.mapParser(board, level.boardMap()) end
+    return board
+  end
 
-    local function initColumn()
-      return columns{
-        board = board,
-        gems.normal{color = random(K.NUM_GEMS)},
-        gems.normal{color = random(K.NUM_GEMS)},
-        gems.normal{color = random(K.NUM_GEMS)},
-      }
-    end
-
-    local function levelDefinition()
-  ]] .. source .. [[
-    end
-
-    local level = levelDefinition()
-
-    local levelNewColumn = level.newColumn
-    level.newColumn = function() return levelNewColumn(initColumn()) end
-
-    level.initBoard = function(board)
-      if board and level.boardMap then mapParser(board, level.boardMap()) end
-      return board
-    end
-
-    return level
-  ]]
-
-  return loadstring(source)(board)
+  return level
 end
 
 return levelLoader
