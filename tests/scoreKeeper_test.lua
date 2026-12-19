@@ -35,4 +35,26 @@ context("scoreKeeper", function()
     keeper.findMatches()
     assert_equal("no selected gems left!", messages[#messages])
   end)
+
+  local function stat(name)
+    for _, row in ipairs(keeper.stats()) do
+      if row[2] == name then return row[3] end
+    end
+  end
+
+  test("shows 0 K.P.S. before any time has elapsed", function()
+    keeper.keyPress()
+    assert_equal("00:00", stat("Total Play Time"))
+    assert_equal("1 (0 K.P.S.)", stat("Keys Pressed"))
+  end)
+
+  test("measures play time with sub-second precision but shows whole seconds", function()
+    love.timer.now = 100
+    keeper.resume()
+    for _ = 1, 5 do keeper.keyPress() end
+    love.timer.now = 102.5
+    keeper.pause()
+    assert_equal("00:02", stat("Total Play Time"))
+    assert_equal("5 (2 K.P.S.)", stat("Keys Pressed"))
+  end)
 end)

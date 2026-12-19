@@ -16,5 +16,10 @@ love = {
   },
   audio = {
     setVolume = function() end
-  }
+  },
+  timer = {
+    -- tests can move the clock by assigning love.timer.now.
+    now = 0,
+    getTime = function() return love.timer.now end,
+  },
 }

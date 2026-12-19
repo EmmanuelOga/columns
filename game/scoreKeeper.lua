@@ -33,12 +33,12 @@ local function scoreKeeper()
   function self.keyPress() self.keysPressed = self.keysPressed + 1 end
 
   function self.resume()
-    start = os.time()
+    start = love.timer.getTime()
   end
 
   function self.pause()
     if start then
-      local elapsed = (os.time() - start)
+      local elapsed = love.timer.getTime() - start
       self.elapsedLevel = self.elapsedLevel + elapsed
       self.elapsedTotal = self.elapsedTotal + elapsed
       start = nil
@@ -156,6 +156,7 @@ local function scoreKeeper()
 
   local function timeString(time)
     if not time then return "00:00" end
+    time = math.floor(time) -- whole seconds
     local mins, secs = tostring(math.floor(time / 60)), tostring(time % 60)
     while #secs < 2 do secs = "0" .. secs end
     while #mins < 2 do mins = "0" .. mins end
@@ -169,7 +170,8 @@ local function scoreKeeper()
     stats[#stats + 1] = {"data", "Level Play Time", timeString(self.elapsedLevel) }
     stats[#stats + 1] = {"data", "Level Matches", self.levelMatches }
 
-    local kps = math.ceil(self.keysPressed / self.elapsedTotal * 100) / 100
+    local kps = 0
+    if self.elapsedTotal > 0 then kps = math.ceil(self.keysPressed / self.elapsedTotal * 100) / 100 end
     stats[#stats + 1] = {}
     stats[#stats + 1] = {"title", "Cumulative Stats"}
     stats[#stats + 1] = {"data", "Total Play Time", timeString(self.elapsedTotal)}
