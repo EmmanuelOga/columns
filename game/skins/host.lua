@@ -151,14 +151,17 @@ local function drawNote()
   if not note then return end
   if love.timer.getTime() > noteUntil then note = nil; return end
   local f = K.DEFAULT_FONT
-  local w = f:getWidth(note) + 16
-  local x, y = (SCREEN_WIDTH - w) / 2, SCREEN_HEIGHT - f:getHeight() * 2.5
+  -- (wrapped to the screen's width, from the bottom up)
+  local maxW = SCREEN_WIDTH - 32
+  local textW, lines = f:getWrap(note, maxW)
+  local w, h = textW + 16, #lines * f:getHeight() + 8
+  local x, y = (SCREEN_WIDTH - w) / 2, SCREEN_HEIGHT - h - f:getHeight()
   LG.setBlendMode("alpha")
   LG.setColor(0, 0, 0, 0.75)
-  LG.rectangle("fill", x, y, w, f:getHeight() + 8)
+  LG.rectangle("fill", x, y, w, h)
   LG.setColor(1, 0.85, 0.3, 1)
   LG.setFont(f)
-  LG.print(note, x + 8, y + 4)
+  LG.printf(note, x + 8, y + 4, textW, "center")
   LG.setColor(1, 1, 1, 1)
 end
 
