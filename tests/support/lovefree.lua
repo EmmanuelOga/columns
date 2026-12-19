@@ -17,6 +17,7 @@ lovefree.FILES = {
   "game/app.lua", "game/session.lua", "game/frame.lua", "game/input.lua", "game/recording.lua",
   "game/recordings.lua", "game/progress.lua", "game/files.lua", "game/levelLoader.lua",
   "game/scoreKeeper.lua", "game/view.lua", "utils/serialize.lua", "utils/sandbox.lua",
+  "game/skins/layout.lua", "game/skins/kit/palette.lua", "utils/hsl.lua",
 }
 
 function lovefree.list()
