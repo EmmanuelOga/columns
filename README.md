@@ -59,19 +59,29 @@ there is one level loader. The front ends:
   replayer and tests/e2e/levels_test.lua (every level played to its end with
   rewinds, checking every step, every frame presented, every sound and every key
   press) drive the game through it.
-* terminal: mise run tui [-- --level N --seed S --ascii --replay FILE]. Arrows move
+* terminal: mise run tui [-- --level N --seed S --ascii --scale N --replay FILE]. Arrows move
   and rotate (z / x rotate too), space drops, backspace or r rewinds while held, m
   marks, p pauses, q quits; recordings go to ~/.local/share/columns-tui/recordings
   (or --data DIR) in the game's format, so mise run replay reads them. --replay
   FILE is a replay viewer (space pause, left / right one tick, up / down speed in
   both directions, n / N marks, [ ] branches, home / end); the fuzzer writes a
-  .rec next to a failure on a real level for it. It needs only stty and perl
+  .rec next to a failure on a real level for it. The screen fills the terminal: a
+  board cell is 2N characters wide and N rows tall at the largest scale N that fits
+  (46x24 for scale 1, about 45 rows for 2, 66 for 3, 87 for 4), chosen again when
+  the terminal is resized, the whole centred; a wide terminal gets a panel on each
+  side (the level on the left, score, timer, next piece and colours on the right),
+  a narrow tall one has them above and below the board. --scale N forces a scale
+  (one that does not fit falls back, with a note). From scale 2 gems have shaded
+  edges and rounded corners, arrows across the cell and big counters; with Unicode
+  things move by half rows (half blocks), in ASCII (--ascii) by whole rows.
+  frontends/tui/screen.lua and stamps.lua have the details; lua tools/tui.lua
+  --bench 1500 [--size 250x70] times drawing at each scale. It needs only stty and perl
   (perl times the frames and reads the keys; without it a coarser shell clock is
   used); see frontends/tui/term.lua for how and what that costs. If a crash ever
   leaves your terminal without echo, type  stty sane  and press Enter. When stdin
   is not a terminal it needs --script FILE (keys with times, played as fast as
-  possible; --realtime at the clock's speed), and lua tools/ansi2text.lua FILE
-  turns what it wrote into plain text.
+  possible; --realtime at the clock's speed; --size COLSxROWS the terminal's size),
+  and lua tools/ansi2text.lua FILE COLSxROWS turns what it wrote into plain text.
 
 Skins. A game in the LÖVE front end is drawn by a skin: game/skins/<name>/init.lua,
 found by its directory, chosen in Options > Visuals > Skin (applied at once, also
