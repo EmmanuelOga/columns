@@ -6,17 +6,13 @@ local renderWindow = require('game.render.window')
 local hsl = require('utils.hsl')
 local easing = require('tweener.easing')
 
-local MAX_TIME = 99.99 -- maximum time displayed.
+local view = require('game.view')
 
-local function displayed(time)
-  if not time or time > MAX_TIME then return MAX_TIME end
-  return time
-end
+local MAX_TIME = view.TIMER.MAX_SHOWN -- maximum time displayed.
+local displayed = view.timerShown
 
 -- is the countdown in its last, red, segments (the alarm sounds, the window flashes)?
-local function isCritical(time)
-  return displayed(time) / MAX_TIME < (K.TIMER.SEGMENTS[1] - 1) / K.TIMER.TOTAL_SEGEMENTS
-end
+local isCritical = view.timerCritical
 
 -- this is not really a timer, but a countdown displayer.
 -- the difference is that it can take more or less than 100 seconds to reach from 0 to 100.

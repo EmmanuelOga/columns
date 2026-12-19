@@ -1,4 +1,5 @@
 local mathx = require 'utils.mathx'
+local view = require 'game.view'
 
 local K = {}
 local LG = love.graphics
@@ -184,7 +185,7 @@ K.update = function()
     h = K.BOARD_SCREEN_HEIGHT,
   }
 
-  K.TIMER = { SEGMENTS = {7, 6, 4}, MAX_TIME = 110 }
+  K.TIMER = { SEGMENTS = view.TIMER.SEGMENTS, MAX_TIME = view.TIMER.MAX_TIME }
   K.TIMER.TOTAL_SEGEMENTS = K.TIMER.SEGMENTS[1] + K.TIMER.SEGMENTS[2] + K.TIMER.SEGMENTS[3]
 
   K.PARTICLES_BASE_SIZE = 2 ^ math.ceil(mathx.log2(K.GEM_SIZE * 3))

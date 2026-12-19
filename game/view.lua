@@ -52,6 +52,20 @@ function view.pieceFits(state)
   return true
 end
 
+-- The timer window: its segments (green, falling, red), the largest number it shows, and
+-- whether the countdown is in its last, red, segments (the window flashes, the alarm sounds).
+view.TIMER = { SEGMENTS = { 7, 6, 4 }, MAX_TIME = 110, MAX_SHOWN = 99.99 }
+
+function view.timerShown(time)
+  if not time or time > view.TIMER.MAX_SHOWN then return view.TIMER.MAX_SHOWN end
+  return time
+end
+
+function view.timerCritical(time)
+  local seg = view.TIMER.SEGMENTS
+  return view.timerShown(time) / view.TIMER.MAX_SHOWN < (seg[1] - 1) / (seg[1] + seg[2] + seg[3])
+end
+
 -- a cleared cell keeps its full size (with the destroy highlight) for this part of the
 -- clearing phase, then shrinks away.
 view.VANISH_HOLD = 0.6
