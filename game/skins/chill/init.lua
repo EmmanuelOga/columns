@@ -351,7 +351,7 @@ local function addPiece(data, pieceCells)
   if not p then return end
   local cs, P, O = L.cell, sh.P, sh.S / 2
   local cx, cy = center(p.x, p.y + 1)
-  local a = 0.07
+  local a = 0.11
   under:setColor(0.8 * a, 0.78 * a, 1 * a, a)
   under:add(sh.quad("glow"), cx, cy, 0, cs * 1.7 / P, cs * 4.4 / P, O, O)
   local g = data.ghost

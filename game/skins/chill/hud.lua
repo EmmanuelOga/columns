@@ -72,17 +72,19 @@ local function levelSection(info, r)
   local y = r.y
   if info.name and info.name ~= "" then y = section(info.name, r) end
   local msg = info.message or ""
-  local _, lines = body:getWrap(msg, r.w)
-  local step = body:getHeight() * 1.28
+  local s = 0.92
+  local _, lines = body:getWrap(msg, r.w / s)
+  local step = body:getHeight() * s * 1.3
   local room = r.y + r.h - y
   local n = min(#lines, floor(room / step))
   LG.setFont(body)
   color(MUTED, 0.95)
   for i = 1, n do
     local line = lines[i]
-    if i == n and n < #lines then line = fit(body, line .. " ...", r.w) end
-    LG.print(line, px(r.x), px(y + (i - 1) * step))
+    if i == n and n < #lines then line = fit(body, line .. " ...", r.w, s) end
+    LG.print(line, px(r.x), px(y + (i - 1) * step), 0, s, s)
   end
+  return y + n * step
 end
 
 local function infoSection(lines, light, r)
@@ -205,13 +207,17 @@ function hud.drawWindows(data, info, sec, gem, flush)
   scoreSection(data.score, H.scoreBox)
   if st.showNext then nextSection(data.next, H.next, gem, flush) end
   if st.showStats then statsSection(data.stats, H.stats, gem, flush) end
-  if info.timer then
-    timerSection(data.timer, H.timer, sec)
-    levelSection(info, H.level)
-    if st.showInfo then infoSection(data.info.lines, data.info.light, H.info) end
-  else
-    levelSection(info, H.levelNoTimer)
-    if st.showInfo then infoSection(data.info.lines, data.info.light, H.infoNoTimer) end
+  if info.timer then timerSection(data.timer, H.timer, sec) end
+  -- the level's message may take room from the info lines (down to a few of them); the info
+  -- section starts where it is laid out or below the message
+  local lr, ir = H.levelNoTimer, H.infoNoTimer
+  if info.timer then lr, ir = H.level, H.info end
+  local bottom = ir.y + ir.h
+  local lvl = { x = lr.x, y = lr.y, w = lr.w, h = max(lr.h, bottom - L.cell * 5.5 - lr.y) }
+  local ends = levelSection(info, lvl)
+  if st.showInfo then
+    local iy = max(ir.y, ends + L.cell * 1.1)
+    infoSection(data.info.lines, data.info.light, { x = ir.x, y = iy, w = ir.w, h = bottom - iy })
   end
 end
 
@@ -220,7 +226,7 @@ end
 function hud.drawOsd(o)
   if not o then return end
   local f = svc.fonts.score
-  local s = 0.5
+  local s = 0.42
   local vis = 1 - min(1, abs(o.pos))
   vis = vis * vis * (3 - 2 * vis)
   if vis <= 0.002 then return end
