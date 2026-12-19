@@ -1,3 +1,6 @@
+-- (modules may be directories with an init.lua, as LÖVE's require allows: game/skins/<name>/)
+package.path = "./?.lua;./?/init.lua;" .. package.path
+
 SCREEN_WIDTH, SCREEN_HEIGHT = 800, 600
 
 local fakeFont = function(name, size)

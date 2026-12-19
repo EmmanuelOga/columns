@@ -10,8 +10,8 @@ run = "luacheck ."
 # mise run test: fast (the parts run in parallel). mise run test-full: the same at a larger
 # scale (a few minutes). mise run smoke is the separate, slow LÖVE check.
 [tasks.test]
-description = "Unit and property tests, a short fuzz run and the headless end-to-end games, in parallel"
-depends = ["test:unit-a", "test:unit-b", "test:core", "test:fuzz", "test:e2e-1", "test:e2e-2", "test:e2e-3"]
+description = "Unit and property tests, a short fuzz run, the headless end-to-end games and the skins drawn headless, in parallel"
+depends = ["test:unit-a", "test:unit-b", "test:core", "test:fuzz", "test:e2e-1", "test:e2e-2", "test:e2e-3", "test:skins"]
 
 [tasks."test:unit-a"]
 hide = true
@@ -24,6 +24,11 @@ run = "tsc --load=tests/helper.lua tests/[r-z]*_test.lua"
 [tasks."test:core"]
 hide = true
 run = "tsc tests/core/*_test.lua"
+
+# every installed skin (game/skins/) drawn headless on a recording fake of love.graphics
+[tasks."test:skins"]
+hide = true
+run = "tsc --load=tests/helper.lua tests/skins/*_test.lua"
 
 [tasks."test:fuzz"]
 hide = true
@@ -45,8 +50,8 @@ env = { E2E_PART = "3/3" }
 run = "tsc tests/e2e/*_test.lua"
 
 [tasks.test-full]
-description = "Everything at a larger scale: 5x the property cases, 4 games a level end to end, 2 x 3 minutes of fuzzing"
-depends = ["test-full:unit", "test-full:core", "test-full:fuzz-1", "test-full:fuzz-2", "test-full:e2e-1", "test-full:e2e-2", "test-full:e2e-3", "test-full:e2e-4"]
+description = "Everything at a larger scale: 5x the property cases, 4 games a level end to end, 2 x 3 minutes of fuzzing, 3x the games the skins are drawn with"
+depends = ["test-full:unit", "test-full:core", "test-full:fuzz-1", "test-full:fuzz-2", "test-full:e2e-1", "test-full:e2e-2", "test-full:e2e-3", "test-full:e2e-4", "test-full:skins"]
 
 [tasks."test-full:unit"]
 hide = true
@@ -57,6 +62,11 @@ run = "tsc --load=tests/helper.lua tests/*_test.lua"
 hide = true
 env = { PROP_SCALE = "5" }
 run = "tsc tests/core/*_test.lua"
+
+[tasks."test-full:skins"]
+hide = true
+env = { SKIN_SCALE = "3" }
+run = "tsc --load=tests/helper.lua tests/skins/*_test.lua"
 
 [tasks."test-full:fuzz-1"]
 hide = true
