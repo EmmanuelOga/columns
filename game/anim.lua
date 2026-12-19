@@ -3,7 +3,7 @@
 -- Time is measured in ticks (state.tick plus the elapsed part of the next tick), so the
 -- animations line up with the sim's phases exactly. Nothing here is read by the sim, and
 -- anim.reset forgets everything: after it the board is drawn from the state alone (used at
--- level start, and what a rewind would call after restoring a snapshot).
+-- level start, and by a rewind after restoring a snapshot).
 --
 --   anim.new() -> a
 --   anim.reset(a)

@@ -1,7 +1,9 @@
 -- game.single: the single player game screen.
 --
 -- It owns one core.sim state and is the only caller of sim.step; nothing here writes to the
--- state. Everything on screen is a function of that state, of the events sim.step returned
+-- state. A rewind (game.history) replaces the whole state with one restored from a
+-- checkpoint; every reader goes through the `state` variable below (getState, the score
+-- keeper's attach, the renderers' arguments), so they all see the new one. Everything on screen is a function of that state, of the events sim.step returned
 -- and of presentation-only animation state (game.anim, particles, messages, shake), which
 -- resetPresentation() clears so the screen can be redrawn from the state alone.
 --
@@ -16,6 +18,7 @@ local cell  = require('core.cell')
 local input = require('game.input')
 local anim  = require('game.anim')
 local view  = require('game.view')
+local history = require('game.history')
 
 local timing = require('utils.timing')
 local sounds = require('game.sounds')
@@ -43,6 +46,7 @@ local SMOKE_SEED = os.getenv("COLUMNS_SMOKE") == "1" and 20261218 or nil
 -- K.KEYS_SINGLE names -> game.input actions.
 local KEY_ACTIONS = {
   LEFT = "left", RIGHT = "right", RUP = "rotateUp", RDOWN = "rotateDown", DOWN = "softDrop", DROP = "hardDrop",
+  REWIND = "rewind",
 }
 
 local function actionFor(key)
@@ -52,6 +56,11 @@ local function actionFor(key)
 end
 
 local MAX_SONG_SECONDS = 60 * 5 -- do not bore the player.
+
+-- the rewind cue, rate limited so holding the key is no strobe: the flash at most once per
+-- REWIND_FLASH_TICKS, the sound at most once per REWIND_SOUND_TICKS (ticks of the screen).
+local REWIND_FLASH_TICKS = 45
+local REWIND_SOUND_TICKS = 12
 
 local function singlePlayer(levelNumber, prevScores)
   local level = levelLoader(levelNumber or 1)
@@ -74,10 +83,15 @@ local function singlePlayer(levelNumber, prevScores)
   local background = level.background
   local keyRepeat  -- LÖVE's key repeat setting before this screen
 
+  -- checkpoints for rewinding: the start of the level, then every spawned piece.
+  local checkpoints = history.new()
+  history.record(checkpoints, state)
+  local clock = 0 -- ticks this screen has run, the sim's or not (the rewind cue's clock)
+  local lastFlash, lastSound = -math.huge, -math.huge
+
   -- forget every running animation; the next draw shows the state alone.
   function self.resetPresentation()
     anim.reset(fx)
-    input.reset(keys)
     quake.quake = 0
     backlog, finale = 0, nil
   end
@@ -93,6 +107,37 @@ local function singlePlayer(levelNumber, prevScores)
     if high then osd.add(msg, function() rthunder.trigger() end) end
     rinfo.colorReset()
     messages.add(msg)
+  end
+
+  local function rewindCue()
+    if clock - lastFlash >= REWIND_FLASH_TICKS then
+      lastFlash = clock
+      rthunder.trigger(0) -- the flash, without the thunder's sound
+    end
+    if clock - lastSound >= REWIND_SOUND_TICKS then
+      lastSound = clock
+      sounds.sfx("rotate", 0.5, 0.8)
+    end
+  end
+
+  -- not after a level is won; from game over it brings the game back to life.
+  function self.canRewind() return state.phase ~= "won" end
+
+  -- one rewind (game.history decides how far back). The abandoned future's animations,
+  -- particles, big messages and info lines are dropped.
+  function self.rewind()
+    if not self.canRewind() then return false end
+    state = history.rewind(checkpoints, state)
+    self.scores.attach(state)
+    self.scores.rewound()
+    self.resetPresentation()
+    bt.clear()
+    osd.clear()
+    messages.clear()
+    for _, m in ipairs(self.scores.startMessages()) do self.addMessage(m.text, m.high) end
+    self.addMessage("Rewind: piece " .. state.pieces)
+    rewindCue()
+    return true
   end
 
   local function burst(c)
@@ -205,7 +250,17 @@ local function singlePlayer(levelNumber, prevScores)
     backlog = math.min(backlog + dt, MAX_BACKLOG)
     while backlog >= STEP do
       backlog = backlog - STEP
-      handle(sim.step(state, input.tick(keys)))
+      clock = clock + 1
+      local actions = input.tick(keys)
+      local rewind = actions.rewind
+      actions.rewind = nil -- not a sim action
+      if rewind and self.canRewind() then
+        self.rewind()
+      elseif not input.held(keys, "rewind") then -- the game waits while the rewind key is down
+        local events = sim.step(state, actions)
+        history.observe(checkpoints, state, events)
+        handle(events)
+      end
     end
 
     -- the cleared cells are gone: the crash, the thunder of a gem destroyer, the shake.
@@ -230,10 +285,11 @@ local function singlePlayer(levelNumber, prevScores)
 
   self.keypressed = function(key)
     if key == 'escape' then return require('game.menus.pause')(self) end
-    if state.phase == "won" or state.phase == "over" then return end
+    local action = actionFor(key)
+    if state.phase == "won" then return end
+    if state.phase == "over" and action ~= "rewind" then return end
 
     self.scores.keyPress()
-    local action = actionFor(key)
     if action then input.press(keys, action) end
   end
 

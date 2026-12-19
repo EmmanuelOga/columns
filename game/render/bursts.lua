@@ -107,10 +107,25 @@ local function bursts()
     end
   end
 
+  -- stop every burst and drop its particles (a rewind abandons them).
+  local function clear()
+    for i = 1, K.NUM_GEMS do
+      for x = 1, K.BOARD_WIDTH do
+        for y = 1, K.BOARD_HEIGHT do
+          local current = battery[i][x][y]
+          current.ps:reset()
+          current.ps:stop()
+          current.time = 0
+        end
+      end
+    end
+  end
+
   return {
     explode = explode,
     render = render,
-    update = update
+    update = update,
+    clear = clear,
   }
 end
 
@@ -121,6 +136,7 @@ self.initialize = function()
   self.render = b.render
   self.explode = b.explode
   self.update = b.update
+  self.clear = b.clear
 end
 
 self.initialize()

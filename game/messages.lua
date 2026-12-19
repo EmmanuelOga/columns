@@ -12,6 +12,10 @@ local function messages()
     return self.info
   end
 
+  function self.clear()
+    self.info = {}
+  end
+
   return self
 end
 
