@@ -3,6 +3,7 @@ local LG = love.graphics
 local menus = require('game.menus')
 local chunky = require('game.render.chunky')
 local loveUtils = require('utils.love')
+local skins = require('game.skins')
 
 local function soundMenu(returnTo)
   local self = menus(K.MENUS_X0, K.MENUS_Y0, 1.1)
@@ -40,6 +41,15 @@ local function soundMenu(returnTo)
     K.BACKGROUND_CELL_SIZE = data
     chunky.initialize()
   end)
+
+  -- the look of the game screen (game/skins/): applied at once, a game in progress included
+  local choices = {}
+  for _, s in ipairs(skins.list()) do
+    choices[#choices + 1] = { label = "Skin: " .. s.title, data = s.name, selected = (K.SKIN == s.name) }
+  end
+  if #choices > 0 then
+    self.add(choices, function(data) K.SKIN = data end)
+  end
 
   self.add("Back", function() return returnTo end)
 
