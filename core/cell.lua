@@ -48,4 +48,139 @@
 --
 -- Invalid input (colour out of range, unknown bomb letter, stays < 1 ...) raises an error.
 
-error("core.cell: not implemented yet (see the contract above and tests/core)")
+
+local cell = {}
+
+-- Packing: c = kind + 8 * color + 64 * pinned + 128 * selected + 256 * bombMask
+--            + 65536 * (stays - 1)
+-- kind: 0 hole, 1 normal, 2 wild, 3 burn, 4 obstacle, 5 wall (3 bits); color 0..6 (3 bits);
+-- pinned and selected one bit each; bombMask 8 bits, one per letter of "udlr1234";
+-- stays - 1 in the remaining high part. Every field is read back with floor and %.
+local KINDS = { [0] = "hole", "normal", "wild", "burn", "obstacle", "wall" }
+local KIND = { hole = 0, normal = 1, wild = 2, burn = 3, obstacle = 4, wall = 5 }
+local BOMB_LETTERS = "udlr1234"
+
+local function field(c, base, size)
+  return math.floor(c / base) % size
+end
+
+local function bombMask(dirs)
+  if type(dirs) ~= "string" then error("core.cell: bomb must be a string", 3) end
+  local mask = 0
+  for i = 1, #dirs do
+    local pos = string.find(BOMB_LETTERS, string.sub(dirs, i, i), 1, true)
+    if not pos then error("core.cell: unknown bomb direction '" .. string.sub(dirs, i, i) .. "'", 3) end
+    local bit = 2 ^ (pos - 1)
+    if field(mask, bit, 2) == 0 then mask = mask + bit end
+  end
+  return mask
+end
+
+local function isInteger(n)
+  return type(n) == "number" and n == math.floor(n)
+end
+
+local function flag(v, name)
+  if v == nil then return 0 end
+  if type(v) ~= "boolean" then error("core.cell: " .. name .. " must be a boolean", 3) end
+  return v and 1 or 0
+end
+
+local NORMAL_KEYS = { color = true, stays = true, bomb = true, pinned = true, selected = true }
+
+cell.HOLE = 0
+
+function cell.normal(o)
+  for k in pairs(o) do
+    if not NORMAL_KEYS[k] then error("core.cell: unknown attribute '" .. tostring(k) .. "'", 2) end
+  end
+  local color, stays = o.color, o.stays or 1
+  if not isInteger(color) or color < 1 or color > 6 then
+    error("core.cell: color must be an integer in 1..6, got " .. tostring(color), 2)
+  end
+  if not isInteger(stays) or stays < 1 then
+    error("core.cell: stays must be an integer >= 1, got " .. tostring(stays), 2)
+  end
+  return KIND.normal + 8 * color + 64 * flag(o.pinned, "pinned") + 128 * flag(o.selected, "selected")
+    + 256 * bombMask(o.bomb or "") + 65536 * (stays - 1)
+end
+
+function cell.wild() return KIND.wild end
+function cell.burn() return KIND.burn end
+function cell.obstacle() return KIND.obstacle end
+function cell.wall() return KIND.wall end
+
+function cell.kind(c)
+  return KINDS[c % 8] or "invalid"
+end
+
+local function isNormal(c)
+  return c % 8 == KIND.normal
+end
+
+function cell.color(c)
+  return isNormal(c) and field(c, 8, 8) or 0
+end
+
+function cell.stays(c)
+  return isNormal(c) and math.floor(c / 65536) + 1 or 0
+end
+
+function cell.bomb(c)
+  if not isNormal(c) then return "" end
+  local mask, dirs = field(c, 256, 256), {}
+  for i = 1, #BOMB_LETTERS do
+    if field(mask, 2 ^ (i - 1), 2) == 1 then dirs[#dirs + 1] = string.sub(BOMB_LETTERS, i, i) end
+  end
+  return table.concat(dirs)
+end
+
+function cell.pinned(c)
+  return c % 8 == KIND.wall or (isNormal(c) and field(c, 64, 2) == 1)
+end
+
+function cell.selected(c)
+  return isNormal(c) and field(c, 128, 2) == 1
+end
+
+function cell.falls(c)
+  return c ~= cell.HOLE and not cell.pinned(c)
+end
+
+function cell.matchable(c)
+  local k = c % 8
+  return k == KIND.normal or k == KIND.wild
+end
+
+local function attributes(c)
+  return { color = cell.color(c), stays = cell.stays(c), bomb = cell.bomb(c),
+           pinned = cell.pinned(c), selected = cell.selected(c) }
+end
+
+function cell.withStays(c, n)
+  if not isNormal(c) then error("core.cell: withStays needs a normal gem", 2) end
+  local o = attributes(c)
+  o.stays = n
+  return cell.normal(o)
+end
+
+function cell.withBomb(c, dirs)
+  if not isNormal(c) then error("core.cell: withBomb needs a normal gem", 2) end
+  local o = attributes(c)
+  o.bomb = dirs
+  return cell.normal(o)
+end
+
+function cell.describe(c)
+  if not isInteger(c) or c < 0 then return "invalid(" .. tostring(c) .. ")" end
+  local kind = cell.kind(c)
+  if kind ~= "normal" then return kind end
+  local parts = { "color=" .. cell.color(c) }
+  if cell.stays(c) > 1 then parts[#parts + 1] = "stays=" .. cell.stays(c) end
+  if cell.bomb(c) ~= "" then parts[#parts + 1] = "bomb=" .. cell.bomb(c) end
+  if cell.pinned(c) then parts[#parts + 1] = "pinned" end
+  if cell.selected(c) then parts[#parts + 1] = "selected" end
+  return "normal(" .. table.concat(parts, ",") .. ")"
+end
+
+return cell
