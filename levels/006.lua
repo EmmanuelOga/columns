@@ -23,8 +23,8 @@ return {
     local piece = ctx.cells
     if ctx.index == 1 then piece[3] = cell.burn() end -- the first piece brings a gem destroyer
     chance(ctx, piece, {
-      1/10, "normal", function(n) piece[n] = cell.wild() end,
-      1/10, "normal", function() piece[3] = cell.burn() end,
+      "1 in 10", "normal", function(n) piece[n] = cell.wild() end,
+      "1 in 10", "normal", function() piece[3] = cell.burn() end,
     })
     return piece
   end,

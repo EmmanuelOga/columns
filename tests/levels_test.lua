@@ -119,16 +119,67 @@ context("levels", function()
   end)
 
   test("chance runs only the first entry that hits", function()
-    local draws = { 0.9, 0.05, 0.01 }
-    local i = 0
-    local ctx = { random = function(n) if n then return 2 end i = i + 1; return draws[i] end }
+    local draws, asked = { 2, 1, 1 }, {}
+    local ctx = { random = function(n) asked[#asked + 1] = n; return table.remove(draws, 1) end }
     local piece = { cell.wild(), cell.normal{ color = 1 }, cell.normal{ color = 2 } }
     local hits = {}
     loader.chance(ctx, piece, {
-      0.5, "normal", function(k) hits[#hits + 1] = "a" .. k end,
-      0.1, "normal", function(k) hits[#hits + 1] = "b" .. k end,
-      0.1, "any",    function(k) hits[#hits + 1] = "c" .. k end,
+      "1 in 2",  "normal", function(k) hits[#hits + 1] = "a" .. k end,
+      "1 in 10", "normal", function(k) hits[#hits + 1] = "b" .. k end,
+      "1 in 10", "any",    function(k) hits[#hits + 1] = "c" .. k end,
     })
     assert_equal(table.concat(hits, ","), "b2")
+    assert_equal(table.concat(asked, ","), "2,10")
+  end)
+
+  test("odds are integers: 'n in m' hits when random(m) <= n; anything else is an error", function()
+    local function hits(odds, draw)
+      local hit = false
+      loader.chance({ random = function() return draw end }, { cell.normal{ color = 1 } }, { odds, "any", function() hit = true end })
+      return hit
+    end
+    assert_true(hits("1 in 10", 1))
+    assert_false(hits("1 in 10", 2))
+    assert_true(hits("3 in 4", 3))
+    assert_false(hits("3 in 4", 4))
+    for _, bad in ipairs{ 0.1, "1/10", "0 in 3", "4 in 3", "1 in" } do
+      assert_error(function() hits(bad, 1) end)
+    end
+  end)
+
+  -- The level files used chance(ctx, piece, { 1/10, ... }) with ctx.random() < p, a float. The
+  -- integer odds take the same draw and must decide the same for every generator state, so every
+  -- level deals exactly the pieces it dealt before. Checked on the states where the decision
+  -- flips (the only places a float could round differently) and on random ones.
+  test("integer odds decide exactly as the old float comparison did", function()
+    local rng = require("core.rng")
+    local M = 2147483647
+    -- the state before s (s = rng.next(prev)): s times the inverse of 48271, mod M, exactly
+    local function prev(s)
+      local inv = 1899818559
+      local hi, lo = (inv - inv % 65536) / 65536, inv % 65536
+      return ((s * hi % M) * 65536 + s * lo) % M
+    end
+    local checked = 0
+    for _, m in ipairs{ 2, 3, 6, 10, 15, 50, 100 } do
+      for n = 1, math.min(m, 3) do
+        local edge = math.floor(n * (M - 1) / m) + 1 -- s - 1 around n / m of the range
+        local states = {}
+        for d = -3, 3 do states[#states + 1] = edge + d end
+        local g = rng.seed(m * 7 + n)
+        for _ = 1, 300 do g = rng.next(g); states[#states + 1] = g end
+        for _, s in ipairs(states) do
+          if s >= 1 and s < M then
+            local p = prev(s)
+            assert_equal(rng.next(p), s)
+            local _, x = rng.float(p)
+            local _, k = rng.int(p, m)
+            assert_equal(x < n / m, k <= n)
+            checked = checked + 1
+          end
+        end
+      end
+    end
+    assert_greater_than(checked, 4000)
   end)
 end)

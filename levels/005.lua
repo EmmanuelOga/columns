@@ -39,7 +39,7 @@ return {
 
   newPiece = function(ctx)
     local piece = ctx.cells
-    chance(ctx, piece, { 1/10, "normal", function(n) piece[n] = cell.wild() end })
+    chance(ctx, piece, { "1 in 10", "normal", function(n) piece[n] = cell.wild() end })
     return piece
   end,
 

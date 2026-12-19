@@ -23,8 +23,8 @@ return {
     local piece = ctx.cells
     if ctx.index == 1 then piece[2] = cell.obstacle() end
     chance(ctx, piece, {
-      1/15, "normal", function(n) piece[n] = cell.wild() end,
-      1/50, "normal", function(n) piece[n] = cell.obstacle() end,
+      "1 in 15", "normal", function(n) piece[n] = cell.wild() end,
+      "1 in 50", "normal", function(n) piece[n] = cell.obstacle() end,
     })
     return piece
   end,

@@ -14,11 +14,16 @@
 -- checkObjectives must be pure (core.sim's rules): math.random is not available to them, the
 -- piece generator is ctx.random.
 --
+-- No float is involved in choosing pieces: odds are integer draws. (The old helper drew a float
+-- x in [0, 1) and tested x < n / m; ctx.random(m) <= n takes the same draw and is true for
+-- exactly the same generator states, so every level deals the same pieces as before.)
+--
 -- Names a level can see besides a few standard ones:
 --   cell                         core.cell
---   chance(ctx, piece, list)     list = { p1, kind1, fn1, p2, kind2, fn2, ... }. Tries the
---                                entries in order; the first whose chance hits (ctx.random()
---                                < p) runs and the rest are skipped. kind "normal" calls
+--   chance(ctx, piece, list)     list = { odds1, kind1, fn1, odds2, kind2, fn2, ... }, odds a
+--                                string "n in m" (integers, 1 <= n <= m). Tries the entries in
+--                                order; the first whose chance hits (ctx.random(m) <= n, one
+--                                draw per entry tried) runs and the rest are skipped. kind "normal" calls
 --                                fn(i) with the index of the first normal gem of piece (and
 --                                does nothing when there is none); kind "any" calls
 --                                fn(ctx.random(3)). The old game's probability helper.
@@ -31,10 +36,19 @@ local cell = require("core.cell")
 
 local loader = {}
 
+-- "n in m" -> n, m
+function loader.odds(text)
+  local n, m = string.match(tostring(text), "^%s*(%d+)%s+in%s+(%d+)%s*$")
+  n, m = tonumber(n), tonumber(m)
+  if not n or n < 1 or n > m then error("game.levelLoader: odds must read \"n in m\", got " .. tostring(text), 3) end
+  return n, m
+end
+
 function loader.chance(ctx, piece, list)
   for i = 1, #list, 3 do
-    local p, kind, fn = list[i], list[i + 1], list[i + 2]
-    if ctx.random() < p then
+    local odds, kind, fn = list[i], list[i + 1], list[i + 2]
+    local n, m = loader.odds(odds)
+    if ctx.random(m) <= n then
       if kind == "any" then
         fn(ctx.random(3))
       else

@@ -14,7 +14,7 @@ return {
   newPiece = function(ctx)
     local piece = ctx.cells
     if ctx.index == 1 then piece[2] = cell.wild() end
-    chance(ctx, piece, { 1/15, "normal", function(n) piece[n] = cell.wild() end })
+    chance(ctx, piece, { "1 in 15", "normal", function(n) piece[n] = cell.wild() end })
     return piece
   end,
 

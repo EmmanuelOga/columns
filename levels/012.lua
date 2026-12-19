@@ -36,7 +36,7 @@ return {
   newPiece = function(ctx)
     local piece = ctx.cells
     chance(ctx, piece, {
-      1/100, "any", function()
+      "1 in 100", "any", function()
         piece[1] = cell.normal{ color = 2 }
         piece[2] = cell.normal{ color = 3 }
         piece[3] = cell.normal{ color = 4 }
