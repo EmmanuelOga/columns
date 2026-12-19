@@ -487,10 +487,15 @@ local function fillTick(c, tl, k)
       if e.type == "moved" and e.dy > 0 and pos[i] then
         local ox = pieceOffset(c, spawned, k, k)
         if ox ~= 0 then
-          local from = pos[i][1] + (ox > 0 and 1 or -1)
-          for dy = 0, 2 do
-            if not free(st.board, from, pos[i][2] + dy) and from >= 1 and from <= c.w then
-              for _, r in ipairs(recs) do if r.t == "move" and r.ev == i then r.xElbow = true end end
+          -- (every column the drawn piece still overlaps: two sideways slides may run)
+          local x = pos[i][1]
+          local lo, hi
+          if ox < 0 then lo, hi = floor(x + ox), x - 1 else lo, hi = x + 1, math.ceil(x + ox) end
+          for from = max(1, lo), min(c.w, hi) do
+            for dy = 0, 2 do
+              if not free(st.board, from, pos[i][2] + dy) then
+                for _, r in ipairs(recs) do if r.t == "move" and r.ev == i then r.xElbow = true end end
+              end
             end
           end
         end

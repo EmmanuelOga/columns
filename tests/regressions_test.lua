@@ -148,4 +148,17 @@ context("fuzzer regressions: game.frame", function()
       input = harness.decode("8 -w +l 94 -l +l 104 -l +u-u 99") }
     assert_nil(result.failure and result.failure.message)
   end)
+
+  -- Symptom (a false alarm of the check): a piece locked while the floor rose and cleared at
+  -- once: its gems going away rise with the board, and the check took one for the cell below.
+  test("a lock cleared while the floor rises (seed 337, game 4)", function()
+    local spec = { config = { clearTicks = 30, countdownStart = 1000, fallTicks = 10, lockTicks = 10, settleTicks = 1, softLockTicks = 6 },
+      countDownSpeed = 15, h = 10, matchesNeeded = 100, mins = { downDiag = 4, horz = 3, upDiag = 3, vert = 3 },
+      objective = "never", odds = { bomb = 0, burn = 0, colors = 3, obstacle = 30, stays = 6, wild = 10 }, timer = true, w = 8 }
+    spec.map = string.rep("| . . . . . . . . |\n", 9) .. "| F a 3 c F 3 . W |"
+    spec.legendSource = "{ W = cell.wild(), B = cell.burn(), a = cell.normal{ color = 1, stays = 4 }, c = cell.normal{ color = 3, selected = true } }"
+    local result = harness.run{ level = synth.build(spec), opts = synth.opts(spec, 1106528271), checkSeed = 1106528271,
+      input = harness.decode("+w -w 4 +h 9 +u 2 +r 60") }
+    assert_nil(result.failure and result.failure.message)
+  end)
 end)

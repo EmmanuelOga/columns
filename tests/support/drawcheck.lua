@@ -173,13 +173,16 @@ function drawcheck.check(d, state, data, T)
 
   -- the cleared cells drawn: each for one cell of a running clear, on it exactly first, else the
   -- nearest one it can be (a lock's hand-off or the floor rising move it)
-  local function claim(it, exact)
+  -- (pass 2 only lets the floor's rise move it, pass 3 a hand-off too: a gem of a lock that
+  -- rises with the board is not taken for the one below it)
+  local function claim(it, pass)
     local best, bestD
     for _, c in pairs(vanish) do
       if c.before == it.cell and not seen["v" .. c.x .. ":" .. c.y] then
         local dx, dy = it.x - c.x, it.y - c.y
         local ok
-        if exact then ok = dx == 0 and dy == 0
+        if pass == 1 then ok = dx == 0 and dy == 0
+        elseif pass == 2 then ok = dx == 0 and dy >= -EPS and dy <= rises + EPS
         else ok = math.abs(dx) <= (handing and 2 or 0) + EPS and dy <= rises + EPS and -dy <= (handing and b.h or 0) + EPS end
         local dist = math.abs(dx) + math.abs(dy)
         if ok and (not best or dist < bestD) then best, bestD = c, dist end
@@ -187,12 +190,13 @@ function drawcheck.check(d, state, data, T)
     end
     return best
   end
-  local pending = {}
-  for pass = 1, 2 do
-    for _, it in ipairs(pass == 1 and cleared or pending) do
-      local e = claim(it, pass == 1)
-      if not e and pass == 1 then
-        pending[#pending + 1] = it
+  local pending, pending3 = {}, {}
+  for pass = 1, 3 do
+    for _, it in ipairs(pass == 1 and cleared or pass == 2 and pending or pending3) do
+      local e = claim(it, pass)
+      if not e and pass < 3 then
+        local into = pass == 1 and pending or pending3
+        into[#into + 1] = it
       elseif not e then
         return "drawn " .. where(it) .. " with no running clear of that cell"
       else
