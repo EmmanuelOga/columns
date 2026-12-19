@@ -26,6 +26,7 @@ Dev tools (Lua 5.1, luacheck, telescope) are pinned with mise in mise.toml:
     mise run test    # the telescope tests, the property tests and a short fuzz run
     mise run fuzz    # fuzz the game headless for 20 s, see below
     mise run replay -- <recording>   # replay a recorded game headless, see below
+    mise run golden  # fingerprints of 320 fixed games (about a minute), see below
     mise run run     # start the game
     mise run smoke   # smoke test, see below
 
@@ -41,9 +42,15 @@ game can be played and checked headless:
   header, score, countdown, phases); tests/support/drawcheck.lua checks that what
   the board renderer draws (game.view.drawList) matches the state and the running
   animations.
+* core/timeline.lua keeps a game's whole history (the inputs and a keyframe every
+  60 ticks) and gives back the exact state and events of any past tick; the game
+  (game/session.lua) plays on it and a rewind truncates it. Its property tests are
+  in tests/core/timeline_test.lua; lua tools/timeline_bench.lua measures scrubbing,
+  random access and memory per minute of play.
 * mise run fuzz -- [--seconds N] [--seed N] [--level L|synth] [--verbose] plays
   real levels, variants of them and synthetic levels through game.session (what
-  the game screen drives) with play-like inputs and rewinds, checks every tick,
+  the game screen drives) with play-like inputs, rewinds and trips back to any
+  tick, compares the timeline's past states with what was played, checks every tick,
   shrinks a failure and writes a reproduction (default
   $TMPDIR/columns-fuzz-failures, or --out DIR). It ends with a coverage table.
 * The game records every level it plays (game/recording.lua) into the save
@@ -51,7 +58,11 @@ game can be played and checked headless:
   press F2 (MARK, rebindable in Change Keys): the tick is marked and the recording
   saved. mise run replay -- <file> replays it with every check and prints the
   boards, inputs and events around each mark (--from T --to T for any range,
-  --verify to compare the final state with the one the game saved).
+  --verify to compare the final state with the one the game saved). Recordings
+  made before the timeline (format 1) still replay.
+* A refactor of core/ that must not change behaviour: lua tools/golden.lua >
+  before.txt on the commit before, again after, and cmp the two files (320 games
+  on every level, fingerprints every 50 ticks and a hash of all events).
 
 The smoke test (tools/smoke.lua) runs the real game with COLUMNS_SMOKE=1: it
 plays through every screen on a fixed timeline with audio muted and real input
@@ -60,7 +71,7 @@ Lua error. Games use a fixed seed in smoke mode; level 1 is played with scripted
 key presses until gems clear and fall, and the run fails if the sim reported no
 'cleared', 'fell', 'locked' or 'over' event, if the pause screen shows no stats,
 or if the countdown of a timer level does not move. It also rewinds level 1 with
-the rewind key (the piece count and board must match the checkpoint, and the same
+the rewind key (the piece count and board must match the piece's spawn, and the same
 pieces must come again), with the pause menu's Rewind, and from the game over
 menu (the game must be back in play). It uses its own save directory, so your settings are not touched;
 the screenshots land there, on macOS in
