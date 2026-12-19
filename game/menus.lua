@@ -155,7 +155,7 @@ local function menus(x0, y0, separation)
   local selColor = 0
   local function renderItem(label, x, y, sel)
     local shadow = K.MENUS_FONT:getHeight(" ") / 8
-    LG.setColor(0, 0, 0, 128/255)
+    LG.setColor(love.math.colorFromBytes(0, 0, 0, 128))
     LG.print(label, x + shadow, y + shadow)
     if sel then LG.setColor(hsl(selColor, 1, 0.5)) else LG.setColor(K.MENU_UNSELECTED_FG) end
     LG.print(label, x, y)

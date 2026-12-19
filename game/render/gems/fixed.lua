@@ -18,13 +18,13 @@ local function render(x, y)
     LG.polygon("fill", poly)
   end
 
-  LG.setColor(128/255, 128/255, 128/255, 64/255)
+  LG.setColor(love.math.colorFromBytes(128, 128, 128, 64))
   LG.circle("fill", 4, 4, 2, 6)
   LG.circle("fill", 4, 12, 2, 6)
   LG.circle("fill", 12, 4, 2, 6)
   LG.circle("fill", 12, 12, 2, 6)
 
-  LG.setColor(128/255, 128/255, 128/255, 128/255)
+  LG.setColor(love.math.colorFromBytes(128, 128, 128, 128))
   LG.circle("fill", 4, 4, 1, 6)
   LG.circle("fill", 4, 12, 1, 6)
   LG.circle("fill", 12, 4, 1, 6)

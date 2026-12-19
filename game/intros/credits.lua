@@ -104,7 +104,7 @@ local function soundMenu(returnTo)
         LU.rotateAround(p.x + w / 2, p.y + fh / 2, p.angle)
 
         local mx, my = lx / SCREEN_WIDTH - 0.5, ly / SCREEN_HEIGHT - 0.5
-        LG.setColor(0, 0, 0, 212/255)
+        LG.setColor(love.math.colorFromBytes(0, 0, 0, 212))
         LG.print(text, p.x + (fh / 2) * -mx, p.y + (fh / 2) * -my)
 
         LG.setColor(hsl(hue, 1, 0.5))
@@ -151,7 +151,7 @@ local function soundMenu(returnTo)
     local small = K.SMALL_FONT
     LG.setFont(small)
     LG.setBlendMode("alpha")
-    LG.setColor(128/255, 128/255, 128/255)
+    LG.setColor(love.math.colorFromBytes(128, 128, 128))
     LG.print(" version " .. COLUMNS_VERSION, 0, SCREEN_HEIGHT - small:getHeight(" "))
   end
 

@@ -24,8 +24,8 @@ local function renderStats(rows, x, y)
     if kind == "title" then
       LG.setFont(bold); LG.setColor(1, 1, 1, 1); LG.print(row[2], x, y + (i-1) * offy)
     elseif kind == "data" then
-      LG.setFont(def); LG.setColor(1, 212/255, 212/255, 1); LG.print(" " .. row[2], x, y + (i-1) * offy)
-      LG.setFont(bold); LG.setColor(232/255, 232/255, 232/255, 252/255); LG.print(" " .. tostring(row[3]), x + offx, y + (i-1) * offy)
+      LG.setFont(def); LG.setColor(love.math.colorFromBytes(255, 212, 212, 255)); LG.print(" " .. row[2], x, y + (i-1) * offy)
+      LG.setFont(bold); LG.setColor(love.math.colorFromBytes(232, 232, 232, 252)); LG.print(" " .. tostring(row[3]), x + offx, y + (i-1) * offy)
     else
       -- a gap.
     end

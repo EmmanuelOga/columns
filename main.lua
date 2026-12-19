@@ -93,7 +93,7 @@ function love.draw()
   -- background is drawn in all states. If it is disabled draw a solid color.
   if K.BACKGROUND_CELL_SIZE ~= 0 then chunky.render() else
     LG.setBlendMode("alpha")
-    LG.setColor(0, 32/255, 0)
+    LG.setColor(love.math.colorFromBytes(0, 32, 0))
     LG.rectangle('fill', 0, 0, SCREEN_WIDTH, SCREEN_HEIGHT)
   end
 

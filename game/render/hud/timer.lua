@@ -59,7 +59,7 @@ local function renderTimer(time, coords)
         sat, lig, hue = 1, 0.5, easing.inOutCirc(i, 0, 0.3, totalSegments)
       end
 
-      LG.setColor(0, 0, 0, 196/255)
+      LG.setColor(love.math.colorFromBytes(0, 0, 0, 196))
       LG.polygon("line", x0 + offset, y0, x0 + offset, h, x1 - offset, h, x1 - offset, y1)
       LG.setColor(hsl(hue, sat, lig))
       LG.polygon("fill", x0 + offset, y0, x0 + offset, h, x1 - offset, h, x1 - offset, y1)

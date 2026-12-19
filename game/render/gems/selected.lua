@@ -14,7 +14,7 @@ local function selected(x, y, forcedScale)
   LG.setBlendMode("alpha")
   -- line widths and dashes are scaled by the current transform, but are meant in pixels.
   local px = unit / (K.GEM_SIZE * scale)
-  LG.setColor(1, 1, 1, 212/255)
+  LG.setColor(love.math.colorFromBytes(255, 255, 255, 212))
   LG.setLineWidth(2 * px); LG.setLineStyle("smooth")
   dashedRectangle(0, 0, unit + 1, unit + 1, GT.dash * px, GT.dashPhase() * px)
 

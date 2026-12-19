@@ -60,12 +60,12 @@ local function osd()
 
       LG.setFont(f)
       LG.setBlendMode("alpha")
-      LG.setColor(0, 0, 0, 128/255)
+      LG.setColor(love.math.colorFromBytes(0, 0, 0, 128))
       LG.printf(m.message, 0, py + offset - yLine, SCREEN_WIDTH, "center")
       --LG.print(m.message, p.x + offset, p.y + offset)
 
       LG.setBlendMode("add")
-      LG.setColor(1, 1, 1, 212/255)
+      LG.setColor(love.math.colorFromBytes(255, 255, 255, 212))
       LG.printf(m.message, 0, py - yLine, SCREEN_WIDTH, "center")
       --LG.print(m.message, p.x, p.y)
     end

@@ -14,16 +14,16 @@ local function renderWindow(label, coords, callback, high)
   if high then
     LG.setColor(GT.red(), 0, 0, 96/255)
   else
-    LG.setColor(0, 0, 0, 96/255)
+    LG.setColor(love.math.colorFromBytes(0, 0, 0, 96))
   end
 
   LG.rectangle("fill", 0, 0, coords.w, coords.h) -- base panel
 
   LG.setLineWidth(2); LG.setLineStyle("rough")
-  LG.setColor(1, 1, 1, 128/255)
+  LG.setColor(love.math.colorFromBytes(255, 255, 255, 128))
   LG.rectangle("line", 0, 0, coords.w, coords.h)
 
-  LG.setColor(1, 1, 1, 232/255)
+  LG.setColor(love.math.colorFromBytes(255, 255, 255, 232))
   LG.print(label, titleOffset, titleOffset)
 
   if callback then

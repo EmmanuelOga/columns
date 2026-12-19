@@ -16,12 +16,12 @@ local function renderAll(data)
   local top = K.COLUMN_HEIGHT * K.GEM_SIZE
 
   LG.setBlendMode("alpha")
-  LG.setColor(0, 0, 0, 64/255)
+  LG.setColor(love.math.colorFromBytes(0, 0, 0, 64))
   LG.rectangle("fill", K.SINGLE.BOARD.x, K.SINGLE.BOARD.y, K.SINGLE.BOARD.w, K.SINGLE.BOARD.h)
 
   -- 'danger zone'
   LG.setBlendMode("alpha")
-  if data.danger then LG.setColor(GT.red(), 0, 0, 64/255) else LG.setColor(0, 0, 1, 64/255) end
+  if data.danger then LG.setColor(GT.red(), 0, 0, 64/255) else LG.setColor(love.math.colorFromBytes(0, 0, 255, 64)) end
   LG.rectangle("fill", K.SINGLE.BOARD.x + 2, K.SINGLE.BOARD.y + 2, K.SINGLE.BOARD.w - 4, top - 4)
 
   local x1 = K.SINGLE.BOARD.x + 2
@@ -30,10 +30,10 @@ local function renderAll(data)
 
   LG.setLineWidth(2); LG.setLineStyle("rough")
 
-  LG.setColor(1, 1, 1, 64/255)
+  LG.setColor(love.math.colorFromBytes(255, 255, 255, 64))
   dashedLine({x1, y, x2, y}, GT.dash, 12)
 
-  LG.setColor(1, 1, 1, 128/255)
+  LG.setColor(love.math.colorFromBytes(255, 255, 255, 128))
   LG.rectangle("line", K.SINGLE.BOARD.x, K.SINGLE.BOARD.y, K.SINGLE.BOARD.w, K.SINGLE.BOARD.h)
 
   if K.SHOW_STATS     then renderStats(data.stats, K.SINGLE.STATS) end

@@ -45,10 +45,10 @@ local function mainMenu()
     p = title.get()
     LG.setFont(K.TITLE_FONT)
     LG.setBlendMode("alpha")
-    LG.setColor(0, 0, 0, 128/255); LG.print("COLUMNS!", p.sx, p.sy)
+    LG.setColor(love.math.colorFromBytes(0, 0, 0, 128)); LG.print("COLUMNS!", p.sx, p.sy)
 
     LG.setBlendMode("add")
-    LG.setColor(1, 1, 1, 212/255); LG.print("COLUMNS!", p.x, p.y)
+    LG.setColor(love.math.colorFromBytes(255, 255, 255, 212)); LG.print("COLUMNS!", p.x, p.y)
 
     LG.setBlendMode("alpha")
     self.render(K.MENUS_X0, K.MENUS_Y0)
