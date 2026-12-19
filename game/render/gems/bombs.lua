@@ -1,51 +1,35 @@
-local match = string.match
-
+-- the big arrows drawn along the lines a bomb fires on while its gem is being cleared.
 local K  = require("game.constants")
-local dynArray = require("utils.dynArray")
+local cell = require("core.cell")
 local arrows = require("game.render.gems.arrows")
 
-local bombs = dynArray()
-local bcolor = dynArray()
+local STEPS = {
+  u = { 0, -1 }, d = { 0, 1 }, l = { -1, 0 }, r = { 1, 0 },
+  ["1"] = { -1, -1 }, ["2"] = { 1, -1 }, ["3"] = { -1, 1 }, ["4"] = { 1, 1 },
+}
 
-local function renderBombs(board, x0, y0)
-  for x, y, b in board.allCoordinates() do bombs[x][y] = "" end
-
-  local function mark(u, v, kind, color)
-    bombs[u][v] = bombs[u][v] .. kind
-    bcolor[u][v] = color or 1
-  end
-
-  for x, y, b in board.allCoordinates() do
-    if b.destroy and b.bomb then
-      local kind = b.bomb
-
-      if match(kind, "u") then for i = 1, y       do mark(x, i, "u", b.color) end end
-      if match(kind, "d") then for i = y, board.h do mark(x, i, "d", b.color) end end
-      if match(kind, "l") then for i = 1, x       do mark(i, y, "l", b.color) end end
-      if match(kind, "r") then for i = x, board.w do mark(i, y, "r", b.color) end end
-
-      local function diag(offx, offy, current)
-        local i, j = x, y
-        while i > 0 and j > 0 and i <= board.w and j <= board.h do
-          mark(i, j, current, b.color)
-          i = i + offx ; j = j + offy
-        end
+-- vanishing: anim.vanishing's list; w, h: the board size.
+local function renderBombs(vanishing, w, h, x0, y0)
+  local marks, colors = {}, {}
+  for _, v in ipairs(vanishing) do
+    local dirs = cell.bomb(v.cell)
+    for i = 1, #dirs do
+      local d = string.sub(dirs, i, i)
+      local step = STEPS[d]
+      local x, y = v.x, v.y
+      while x >= 1 and y >= 1 and x <= w and y <= h do
+        local key = (y - 1) * w + x
+        marks[key] = (marks[key] or "") .. d
+        colors[key] = cell.color(v.cell)
+        x, y = x + step[1], y + step[2]
       end
-
-      if match(kind, "1") then diag(-1, -1, "1") end
-      if match(kind, "2") then diag( 1, -1, "2") end
-      if match(kind, "3") then diag(-1,  1, "3") end
-      if match(kind, "4") then diag( 1,  1, "4") end
     end
   end
 
-
-  local a
-  for bx, by in board.allCoordinates() do
-    a = bombs[bx][by]
-    if type(a) == "string" and a ~= "" then
-      local x, y = x0 + (bx - 1) * K.GEM_SIZE, y0 + (by - 1) * K.GEM_SIZE
-      arrows.render(x, y, a, true, bcolor[bx][by])
+  for key, dirs in pairs(marks) do
+    local bx, by = (key - 1) % w + 1, math.floor((key - 1) / w) + 1
+    if by > K.HIDDEN_LINES then
+      arrows.render(x0 + (bx - 1) * K.GEM_SIZE, y0 + (by - 1 - K.HIDDEN_LINES) * K.GEM_SIZE, dirs, true, colors[key])
     end
   end
 end

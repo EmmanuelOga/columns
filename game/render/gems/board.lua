@@ -1,4 +1,6 @@
--- Create a sprite sheet and render gems.
+-- Draws the board from the core.sim state: the cells (core.cell integers), the falling
+-- piece sliding towards its next row, and the presentation animations of game.anim
+-- (cleared cells vanishing, fallen cells sliding down). Reads the state, never changes it.
 local K = require("game.constants")
 local LG = love.graphics
 local mathx = require("utils.mathx")
@@ -6,7 +8,11 @@ local GT = require("game.render.globalTweens")
 local dashedRectangle = require("utils.love").dashedRectangle
 
 local tweener = require("tweener.base")
-local easing = require("tweener.easing")
+
+local cell  = require("core.cell")
+local board = require("core.board")
+local anim  = require("game.anim")
+local view  = require("game.view")
 
 local bgem      = require('game.render.gems.bgem')
 local fixed     = require("game.render.gems.fixed")
@@ -15,6 +21,10 @@ local gemScale  = require("game.render.gems.scale")
 local gemTweens = require("game.render.gems.tweens")
 local obstacle  = require("game.render.gems.obstacle")
 local rbombs    = require("game.render.gems.bombs")
+
+-- a cleared cell keeps its full size (with the destroy highlight) for this part of the
+-- clearing phase, then shrinks away.
+local VANISH_HOLD = 0.6
 
 local sheet, batch, quads
 
@@ -55,50 +65,70 @@ local function createSheet()
   end)
   LG.setColor(1, 1, 1, 1)
 
-  -- a canvas is a texture, the batch can use it directly.
-  batch = LG.newSpriteBatch(sheet, K.BOARD_WIDTH * K.BOARD_HEIGHT)
+  -- a canvas is a texture, the batch can use it directly. Room for the board, the piece and
+  -- the cells vanishing on top of the board.
+  batch = LG.newSpriteBatch(sheet, K.BOARD_WIDTH * K.BOARD_HEIGHT * 2 + 3)
 end
 
 createSheet()
 
-local function addGem(gem, x0, y0, bx, by)
+-- adds the sprite of cell c at board position (bx, by) (by may be fractional), scaled
+-- around its centre.
+local function addGem(c, x0, y0, bx, by, scale)
   local quad
-  local x, y = x0 + (bx - 1) * K.GEM_SIZE, y0 + (by - 1) * K.GEM_SIZE -- screen position
-  local l = gemTweens.gems[gem.color or K.NUM_GEMS].lightIndex()
+  local kind = cell.kind(c)
+  local color = cell.color(c)
+  local l = gemTweens.gems[color > 0 and color or K.NUM_GEMS].lightIndex()
 
-  if     gem.hole     then quad = nil
-  elseif gem.normal   then quad = quads[gem.color][l]
-  elseif gem.wild     then quad = quads[gemTweens.wild.get().gem.color][l]
-  elseif gem.obstacle then quad = quads.obstacle
-  elseif gem.fixed    then quad = quads.fixed
+  if     kind == "normal"   then quad = quads[color][l]
+  elseif kind == "wild"     then quad = quads[gemTweens.wild.get().gem.color][l]
+  elseif kind == "obstacle" then quad = quads.obstacle
+  elseif kind == "wall"     then quad = quads.fixed
   end
 
-  if quad then batch:add(quad, x, y) end
+  if quad then
+    local x, y = x0 + (bx - 1) * K.GEM_SIZE, y0 + (by - 1) * K.GEM_SIZE -- screen position
+    scale = scale or 1
+    local half = K.GEM_SIZE / 2
+    batch:add(quad, x + half, y + half, 0, scale, scale, half, half)
+  end
 end
 
-local function renderBoard(board, column, x0, y0)
+-- state: the core.sim state; a: game.anim; now: state.tick plus alpha, the elapsed part of
+-- the next tick (0..1).
+local function renderBoard(state, a, now, alpha, x0, y0)
+  local b, hidden = state.board, K.HIDDEN_LINES
   batch:clear()
 
-  -- board
-  for i, j, gem in board.allCoordinates(K.HIDDEN_LINES + 1) do -- start from non hidden lines.
-    addGem(gem, x0, y0, i, j - K.HIDDEN_LINES)
+  -- board, fallen cells at their sliding position
+  local drawn = {}
+  for y = hidden + 1, b.h do
+    for x = 1, b.w do
+      local c = board.get(b, x, y)
+      if c ~= cell.HOLE then
+        local row = anim.slideFrom(a, x, y, now) or y
+        addGem(c, x0, y0, x, row - hidden)
+        drawn[#drawn + 1] = { c, x, row - hidden }
+      end
+    end
   end
 
-  -- column
-  local fits, colGems = column.fits(), {}
-  if fits or blink.get().now then
-    local offset
-
-    if column.board.isFree(column.x, column.y + column.h) then
-      offset = y0 + easing.linear(1 - column.left, 0, K.GEM_SIZE, 1)
-    else
-      offset = y0
+  -- cleared cells: the board already has holes there; draw what was there going away.
+  local vanishing = anim.vanishing(a, now)
+  for _, v in ipairs(vanishing) do
+    if not v.stays and v.y > hidden then
+      local scale = 1
+      if v.p > VANISH_HOLD then scale = 1 - (v.p - VANISH_HOLD) / (1 - VANISH_HOLD) end
+      addGem(v.cell, x0, y0, v.x, v.y - hidden, scale)
     end
+  end
 
-    for i, j, b in column.allCoordinates() do
-      addGem(b, x0, offset, i, j - K.HIDDEN_LINES)
-      colGems[#colGems+1] = {b, x0, offset, i, j - K.HIDDEN_LINES, true}
-    end
+  -- the falling piece, sliding towards the next row
+  local piece, pieceY = state.piece, nil
+  local fits = view.pieceFits(state)
+  if piece and (fits or blink.get().now) then
+    pieceY = piece.y + view.fallProgress(state, alpha)
+    for i = 1, 3 do addGem(piece.cells[i], x0, y0, piece.x, pieceY + i - 1 - hidden) end
 
     LG.setBlendMode("alpha")
     LG.setLineWidth(2); LG.setLineStyle("smooth")
@@ -109,26 +139,28 @@ local function renderBoard(board, column, x0, y0)
       LG.setColor(128/255, 128/255, 128/255, 1)
     end
 
-    dashedRectangle((column.x-1) * K.GEM_SIZE + x0,
-                    (column.y-1) * K.GEM_SIZE + offset, K.GEM_SIZE, K.COLUMN_HEIGHT * K.GEM_SIZE,
+    dashedRectangle((piece.x - 1) * K.GEM_SIZE + x0,
+                    (pieceY - 1 - hidden) * K.GEM_SIZE + y0, K.GEM_SIZE, K.COLUMN_HEIGHT * K.GEM_SIZE,
                     GT.dash, GT.dashPhase())
   end
 
   -- the sheet was rendered to a canvas, so its colors are already multiplied by their alpha.
-  local a = 242 / 255
+  local alphaBatch = 242 / 255
   LG.setBlendMode("alpha", "premultiplied")
-  LG.setColor(a, a, a, a)
+  LG.setColor(alphaBatch, alphaBatch, alphaBatch, alphaBatch)
   LG.draw(batch)
   LG.setBlendMode("alpha")
 
   -- now draw the board "artifacts"
-  for i, j, gem in board.allCoordinates(K.HIDDEN_LINES + 1) do -- start from non hidden lines.
-    bgem(gem, x0, y0, i, j - K.HIDDEN_LINES, true)
+  for _, d in ipairs(drawn) do bgem(d[1], x0, y0, d[2], d[3], true) end
+  if pieceY then
+    for i = 1, 3 do bgem(piece.cells[i], x0, y0, piece.x, pieceY + i - 1 - hidden, true) end
+  end
+  for _, v in ipairs(vanishing) do
+    if v.y > hidden then bgem(v.cell, x0, y0, v.x, v.y - hidden, true, true) end
   end
 
-  for _, params in pairs(colGems) do bgem(unpack(params)) end
-
-  rbombs(board, x0, y0)
+  rbombs(vanishing, b.w, b.h, x0, y0)
 end
 
 return {

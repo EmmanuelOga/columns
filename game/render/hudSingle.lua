@@ -37,7 +37,7 @@ local function renderAll(data)
   LG.rectangle("line", K.SINGLE.BOARD.x, K.SINGLE.BOARD.y, K.SINGLE.BOARD.w, K.SINGLE.BOARD.h)
 
   if K.SHOW_STATS     then renderStats(data.stats, K.SINGLE.STATS) end
-  if K.SHOW_NEXT      then renderNext(data.nextColumn, K.SINGLE.NEXT) end
+  if K.SHOW_NEXT      then renderNext(data.next, K.SINGLE.NEXT) end
 
   if data.level.timer then
     renderTimer(data.time, K.SINGLE.TIMER)
