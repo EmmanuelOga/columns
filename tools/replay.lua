@@ -16,6 +16,7 @@ package.path = "./?.lua;" .. package.path
 local sandbox  = require("utils.sandbox")
 local levels   = require("tests.support.levels")
 local replayer = require("tests.support.replayer")
+local recording = require("game.recording")
 
 local args, i = {}, 1
 while arg[i] do
@@ -49,6 +50,14 @@ do
 end
 say(string.format("recording: level %s, seed %s, %dx%d, version %s, %d steps logged, saved %s",
   tostring(data.level), tostring(data.seed), data.w or 0, data.h or 0, tostring(data.version), data.ticks or 0, tostring(data.savedAt)))
+local format = data.format or 1
+if format > recording.FORMAT then
+  io.stderr:write(string.format("replay: %s is a recording in format %d, newer than this replayer's format %d: use a newer checkout\n",
+    args.file, format, recording.FORMAT))
+  os.exit(2)
+elseif format < recording.FORMAT then
+  say(string.format("recording format %d (older than %d): its rewinds are replayed with the rewind rule of game.session", format, recording.FORMAT))
+end
 if version and data.version ~= version then
   say(string.format("WARNING: recorded by version %s, this is %s; replaying anyway", tostring(data.version), version))
 end

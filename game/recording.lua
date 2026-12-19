@@ -5,27 +5,34 @@
 --   local rec = recording.new{ level = n | "endless", seed = s, w = 9, h = 21, config = {...}?,
 --                              version = "2.0.0" }
 --   recording.step(rec, input)      one sim.step with this input (a table of booleans)
---   recording.rewind(rec, tick)     a rewind (game.history) of the state that was at tick
+--   recording.travel(rec, tick)     the game went back to tick (a rewind: game.session.travel)
 --   recording.mark(rec, tick)       the player's "that looked wrong" mark at tick
 --   recording.export(rec, state)    -> plain table to save (see below), with the fingerprint
 --                                      of the state the game has now
 --   recording.entries(data)         -> array of { kind = "step", input = {...} } |
---                                      { kind = "rewind", tick = t } | { kind = "mark", tick = t }
---                                      from an exported (or loaded) table
+--                                      { kind = "travel", tick = t } | { kind = "mark", tick = t }
+--                                      | (format 1 only) { kind = "rewind", tick = t }, from an
+--                                      exported (or loaded) table; an error for a format newer
+--                                      than this code knows
 --   recording.fingerprint(state)    -> a short string that changes when anything in the state
 --                                      (but the level) changes
 --
--- Rewinds change the timeline, so the log is a sequence of entries, not one input per tick.
+-- The log is a journal of everything the player did, abandoned futures included (a mark can be
+-- in one), so it is not derived from the core.timeline, which forgets a future it is truncated
+-- out of. Only steps that advanced the game are logged (none in "won" or "over").
 -- Exported table:
---   { format = 1, version, level, seed, w, h, config, ticks = steps logged,
---     log = "12 l lu 40 <317 #250 ...", final = fingerprint, finalTick = state.tick }
+--   { format = 2, version, level, seed, w, h, config, ticks = steps logged,
+--     log = "12 l lu 40 ^317 #250 ...", final = fingerprint, finalTick = state.tick }
 -- log tokens: a number n = n steps with no input; letters = one step with these actions
--- (l left, r right, u rotateUp, d rotateDown, s softDrop, h hardDrop); "<t" = a rewind of the
--- state at tick t; "#t" = a mark at tick t.
+-- (l left, r right, u rotateUp, d rotateDown, s softDrop, h hardDrop); "^t" = the game went back
+-- to tick t; "#t" = a mark at tick t.
+-- Format 1 (before the timeline) had "<t" = a rewind pressed at tick t, where game.history's
+-- rule chose how far back; tools/replay.lua replays those with game.session.rewind, the same
+-- rule, and its steps in "won" or "over" (logged then) change nothing.
 
 local recording = {}
 
-recording.FORMAT = 1
+recording.FORMAT = 2
 
 local LETTERS = { { "left", "l" }, { "right", "r" }, { "rotateUp", "u" }, { "rotateDown", "d" },
                   { "softDrop", "s" }, { "hardDrop", "h" } }
@@ -66,7 +73,7 @@ function recording.step(rec, input)
   end
 end
 
-function recording.rewind(rec, tick) rec.log[#rec.log + 1] = "<" .. tick end
+function recording.travel(rec, tick) rec.log[#rec.log + 1] = "^" .. tick end
 function recording.mark(rec, tick) rec.log[#rec.log + 1] = "#" .. tick end
 
 -- a polynomial hash of a canonical dump of the state (sorted keys; the level left out).
@@ -109,13 +116,19 @@ function recording.export(rec, state)
 end
 
 function recording.entries(data)
+  local format = data.format or 1
+  if format > recording.FORMAT then
+    error(string.format("game.recording: the recording is in format %s, newer than this game's %d", tostring(format), recording.FORMAT), 2)
+  end
   local out = {}
   for token in string.gmatch(data.log or "", "%S+") do
     local n = tonumber(token)
     local first = string.sub(token, 1, 1)
     if n then
       for _ = 1, n do out[#out + 1] = { kind = "step", input = {} } end
-    elseif first == "<" then
+    elseif first == "^" then
+      out[#out + 1] = { kind = "travel", tick = tonumber(string.sub(token, 2)) }
+    elseif first == "<" and format == 1 then
       out[#out + 1] = { kind = "rewind", tick = tonumber(string.sub(token, 2)) }
     elseif first == "#" then
       out[#out + 1] = { kind = "mark", tick = tonumber(string.sub(token, 2)) }

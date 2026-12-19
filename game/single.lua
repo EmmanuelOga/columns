@@ -1,9 +1,9 @@
 -- game.single: the single player game screen.
 --
--- It owns one game.session (the core.sim state, its rewind checkpoints, the animations and the
+-- It owns one game.session (the game's core.timeline and its live state, the animations and the
 -- recording of the game) and is the only caller of session.tick; nothing here writes to the
--- state. A rewind (game.history) replaces the whole state with one restored from a
--- checkpoint; every reader goes through `game.state` (getState, the score keeper's attach,
+-- state. A rewind (game.session.rewind: the timeline truncated at a piece's spawn) replaces the
+-- whole state; every reader goes through `game.state` (getState, the score keeper's attach,
 -- the renderers' arguments), so they all see the new one. Everything on screen is a function of that state, of the events sim.step returned
 -- and of presentation-only animation state (game.anim, particles, messages, shake), which
 -- resetPresentation() clears so the screen can be redrawn from the state alone.
@@ -106,8 +106,6 @@ local function singlePlayer(levelNumber, prevScores)
   end
   function self.recordingName() return recordingName end
 
-  -- the checkpoints for rewinding (the start of the level, then every spawned piece) are
-  -- game.checkpoints.
   local clock = 0 -- ticks this screen has run, the sim's or not (the rewind cue's clock)
   local lastFlash, lastSound = -math.huge, -math.huge
 
@@ -145,7 +143,7 @@ local function singlePlayer(levelNumber, prevScores)
   -- not after a level is won; from game over it brings the game back to life.
   function self.canRewind() return session.canRewind(game) end
 
-  -- one rewind (game.history decides how far back). The abandoned future's animations,
+  -- one rewind (game.session decides how far back). The abandoned future's animations,
   -- particles, big messages and info lines are dropped.
   local function afterRewind()
     self.scores.attach(game.state)

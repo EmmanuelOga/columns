@@ -232,7 +232,7 @@ function smoke.install(game)
   at(0.8, shot("10-back-in-game"))
 
   -- checkpoints as the driver saw them: marks[pieces] = { board, cells, next, tick } of the
-  -- state right after that piece spawned (what game.history records). Once checkSpawns is
+  -- state right after that piece spawned (the ticks game.session's rewind goes back to). Once checkSpawns is
   -- set, a spawn of a piece number seen before must bring the same piece and next piece.
   local marks, checkSpawns, spawnsChecked = {}, false, 0
   local function sameCells(a, b) return a[1] == b[1] and a[2] == b[2] and a[3] == b[3] end
@@ -317,7 +317,7 @@ function smoke.install(game)
     local state = current.getState()
     if state.phase ~= "falling" then error("smoke: level 1 is not falling before the rewind") end
     piecesBefore = state.pieces
-    local fresh = state.tick - marks[piecesBefore].tick <= require("game.history").GRACE_TICKS
+    local fresh = state.tick - marks[piecesBefore].tick <= require("game.session").GRACE_TICKS
     rewindTo = piecesBefore - 3 - (fresh and 1 or 0)
     log("before the rewind: piece %d, its checkpoint %d ticks ago", piecesBefore, state.tick - marks[piecesBefore].tick)
   end)

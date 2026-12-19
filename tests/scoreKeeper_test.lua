@@ -194,23 +194,23 @@ context("game.scoreKeeper", function()
     end)
 
     test("across rewinds and levels: totals are neither double counted nor lost", function()
-      local history = require("game.history")
+      local session = require("game.session")
       local lvl = level({ n(1), n(1), n(1) }, { map = "| . . . 2 . |", legend = {} })
       local keeper = scoreKeeper()
-      local state = sim.new(lvl, { seed = 1, w = 5, h = 8, config = CONFIG })
-      local h = history.new()
-      history.record(h, state)
+      local s = session.new(lvl, { seed = 1, w = 5, h = 8, config = CONFIG })
+      local state = s.state
       keeper.attach(state)
       local played = 0
       local function play(ticks, input)
         for _ = 1, ticks do
-          history.observe(h, state, sim.step(state, input))
+          session.step(s, input)
           played = played + 1
           keeper.keyPress()
         end
       end
       local function rewind()
-        state = history.rewind(h, state)
+        assert_true(session.rewind(s))
+        state = s.state
         keeper.attach(state)
         keeper.rewound()
       end
@@ -236,9 +236,10 @@ context("game.scoreKeeper", function()
       local scoreOfFirst, matchesOfFirst = state.score.score, state.score.matches
 
       -- the next level: the first level's totals are carried over once, its rewinds too.
-      local second = sim.new(level({ n(1), n(2), n(3) }), { seed = 2, w = 5, h = 8, config = CONFIG })
+      local s2 = session.new(level({ n(1), n(2), n(3) }), { seed = 2, w = 5, h = 8, config = CONFIG })
+      local second = s2.state
       keeper.attach(second)
-      for _ = 1, 7 do sim.step(second) end
+      for _ = 1, 7 do session.step(s2) end
       t = keeper.totals()
       assert_equal(t.score, scoreOfFirst + second.score.score)
       assert_equal(t.matches, matchesOfFirst + second.score.matches)
@@ -248,9 +249,8 @@ context("game.scoreKeeper", function()
       assert_equal(t.rewinds, 3)
 
       -- a rewind in the second level does not fold the first one again.
-      local h2 = history.new()
-      history.record(h2, second)
-      keeper.attach(history.rewind(h2, second))
+      session.rewind(s2)
+      keeper.attach(s2.state)
       keeper.rewound()
       t = keeper.totals()
       assert_equal(t.score, scoreOfFirst)

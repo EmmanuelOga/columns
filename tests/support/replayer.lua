@@ -10,9 +10,12 @@
 --           before = 120, after = 60,                ticks shown around each mark
 --           from = t, to = t                         also show the ticks whose sim tick is in
 --                                                    from..to (every pass through them) }
---     summary = { violation = nil | { step, tick, message }, steps, rewinds, marks = n,
---                 final = fingerprint, expected = data.final, same = boolean or nil,
---                 desync = nil | message (a rewind logged at another tick than replayed) }
+--     summary = { violation = nil | { step, tick, message }, steps, rewinds (rewinds and other
+--                 trips back in time), marks = n, final = fingerprint, expected = data.final,
+--                 same = boolean or nil, desync = nil | message (a rewind logged at another
+--                 tick than replayed, or a trip back to a tick the replay has not reached) }
+--     Recordings of format 1 (before core.timeline) replay too: their rewinds go through
+--     game.session.rewind, which keeps the rule game.history had. A newer format is an error.
 
 local sim        = require("core.sim")
 local session    = require("game.session")
@@ -105,16 +108,24 @@ function replayer.run(data, o)
       entry.state = sim.snapshot(state)
       summary.steps = step
       record(entry)
-    elseif e.kind == "rewind" then
-      if s.state.tick ~= e.tick and not summary.desync then
-        summary.desync = string.format("the recording rewinds at tick %d, the replay is at tick %d", e.tick, s.state.tick)
+    elseif e.kind == "rewind" or e.kind == "travel" then
+      -- format 1: a rewind pressed at tick e.tick (game.session's rule chooses how far back);
+      -- format 2: the game went back to tick e.tick.
+      local from = s.state.tick
+      if e.kind == "rewind" and from ~= e.tick and not summary.desync then
+        summary.desync = string.format("the recording rewinds at tick %d, the replay is at tick %d", e.tick, from)
         say("WARNING: " .. summary.desync)
       end
-      local from = s.state.tick
-      session.rewind(s)
+      if e.kind == "travel" and e.tick > from and not summary.desync then
+        summary.desync = string.format("the recording goes back to tick %d, the replay is only at tick %d", e.tick, from)
+        say("WARNING: " .. summary.desync)
+      end
+      if e.kind == "rewind" then session.rewind(s) else session.travel(s, math.min(e.tick, from)) end
+      local err = invariants.checkState(s.state)
+      if err then violation("after going back to tick " .. s.state.tick .. ": " .. err, s.state.tick) end
       drawcheck.reset(dc)
       summary.rewinds = summary.rewinds + 1
-      record({ step = step, from = from, rewind = true, state = sim.snapshot(s.state), events = {} })
+      record({ step = step, from = from, rewind = true, state = sim.snapshot(s.state), events = {}, violation = err })
     elseif e.kind == "mark" then
       summary.marks = summary.marks + 1
       local w = { tick = e.tick, lines = {}, left = after }
