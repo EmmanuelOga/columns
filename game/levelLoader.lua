@@ -28,11 +28,14 @@
 --                                does nothing when there is none); kind "any" calls
 --                                fn(ctx.random(3)). The old game's probability helper.
 --   pick(ctx, list)              a random element of list
--- Only levelLoader(number) and list() need love (love.filesystem); the rest is pure. A level is
--- a file levels/NNN.lua (three digits or more, as path() names it): adding levels/016.lua is
--- enough to add a level.
+-- Pure Lua (no love): levelLoader(number) and list() read the levels/ directory through
+-- game.files (plain io by default; love.filesystem in LÖVE, installed by main.lua), so the game,
+-- the tests and every front end load levels with this one loader. A level is a file
+-- levels/NNN.lua (three digits or more, as path() names it): adding levels/016.lua is enough to
+-- add a level.
 
 local cell = require("core.cell")
+local files = require("game.files")
 
 local loader = {}
 
@@ -106,7 +109,7 @@ function loader.numbers(names)
 end
 
 function loader.list()
-  return loader.numbers(love.filesystem.getDirectoryItems("levels"))
+  return loader.numbers(files.list("levels"))
 end
 
 -- the number of the level that follows level number in list (loader.list() by default), or
@@ -126,11 +129,13 @@ end
 -- board is no longer an argument: callers that only read a level's fields (its name, or
 -- whether it exists) get the same table as the game.
 local function load(number)
-  local source = loader.path(number)
-  if not love.filesystem.getInfo(source, "file") then return false end
-  -- love.filesystem.load raises syntax errors itself; both they and runtime errors carry the
-  -- level's file name and line.
-  return loader.compile(love.filesystem.load(source))
+  local path = loader.path(number)
+  local source = files.read(path)
+  if not source then return false end
+  -- syntax errors and runtime errors both carry the level's file name and line.
+  local chunk, err = loadstring(source, "@" .. path)
+  if not chunk then error(err, 0) end
+  return loader.compile(chunk)
 end
 
 return setmetatable(loader, { __call = function(_, number) return load(number) end })

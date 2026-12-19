@@ -20,6 +20,9 @@ Please inspect the LICENSE file for license information.
 local display = require("game.display")
 display.init()
 
+-- the love-free modules (levels, recordings, progress) read and write through love.filesystem.
+require("game.files").use(require("game.loveFiles"))
+
 local LG = love.graphics
 local transition = require("utils.transition")
 local konami = require('game.konami')

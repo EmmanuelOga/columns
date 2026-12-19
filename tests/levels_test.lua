@@ -1,5 +1,4 @@
--- Every level file, loaded the way the game loads it (through game.levelLoader's sandbox),
--- but read with io and loadstring so love.filesystem is not needed.
+-- Every level file, loaded by game.levelLoader (plain io through game.files: no love needed).
 local loader = require("game.levelLoader")
 local sim    = require("core.sim")
 local cell   = require("core.cell")
@@ -7,13 +6,7 @@ local board  = require("core.board")
 
 local NUMBERS = { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, "endless" }
 
-local function load(number)
-  local path = loader.path(number)
-  local f = assert(io.open(path, "r"))
-  local source = f:read("*a")
-  f:close()
-  return loader.compile(assert(loadstring(source, "@" .. path)))
-end
+local function load(number) return assert(loader(number)) end
 
 -- the pieces newPiece makes for a given seed, through the sim's own generator.
 local function pieces(level, seed, count)

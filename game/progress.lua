@@ -1,19 +1,21 @@
--- game.progress: the highest level the player has reached, kept in mlr.dat.
-local LF = love.filesystem
-local loader = require('utils.loader')
+-- game.progress: the highest level the player has reached, kept in FILE (mlr.dat in LÖVE's save
+-- directory; the terminal front end points it elsewhere). Pure Lua, through game.files.
+local files = require('game.files')
 
-local progress = {}
+local progress = { FILE = "mlr.dat" }
 
 -- the highest level number reached (1 when nothing was saved).
 function progress.reached()
-  local saved = LF.getInfo("mlr.dat", "file") and tonumber((LF.read("mlr.dat"))) -- (read also returns the size)
-  return saved or 1
+  return tonumber(files.read(progress.FILE) or "") or 1
 end
 
 -- level number was reached: saved at once, unless a higher one was reached before (replaying
--- an early level does not lose the progress).
+-- an early level does not lose the progress). A failed write is printed, never raised.
 function progress.reach(number)
-  if number > progress.reached() then loader.writeFile("mlr.dat", tostring(number)) end
+  if number > progress.reached() then
+    local ok, err = files.write(progress.FILE, tostring(number))
+    if not ok then print("Could not save " .. progress.FILE .. ": " .. tostring(err)) end
+  end
 end
 
 return progress
