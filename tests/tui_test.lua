@@ -9,6 +9,7 @@ local viewer   = require("frontends.tui.viewer")
 local term     = require("frontends.tui.term")
 local headless = require("frontends.headless")
 local cell     = require("core.cell")
+local stamps   = require("frontends.tui.stamps")
 local vt       = require("tests.support.vt")
 local prop     = require("tests.support.prop")
 local policy   = require("tests.support.policy")
@@ -204,6 +205,8 @@ local function frameWith(gems, extra)
   for k, v in pairs(extra or {}) do data[k] = v end
   return data
 end
+
+local INFO_X = { number = 1, name = "X", message = "" }
 
 local function boardCell(grid, layout, col, row)
   local x, y = layout.board.x + (col - 1) * 2, layout.board.y + row - 1
@@ -484,5 +487,332 @@ context("frontends.tui.viewer: the replay viewer", function()
     local _, _, status = viewer.frame(v)
     assert_match("REPLAY tick", status)
     assert_equal(viewer.key(v, "q"), "quit")
+  end)
+end)
+
+
+-- ------------------------------------------------------------------------------------------------
+-- scales and layouts
+
+local SIZES = { { 48, 24 }, { 80, 24 }, { 80, 50 }, { 120, 40 }, { 200, 60 }, { 250, 70 }, { 100, 100 },
+                { 46, 24 }, { 47, 31 }, { 81, 45 }, { 133, 67 }, { 40, 60 }, { 30, 40 }, { 61, 97 }, { 311, 203 } }
+local MESSAGE = "Welcome! Match at least 3 colors in any direction to destroy the gems. Complete 50 gems to clear this level."
+
+local function overlap(a, b)
+  return a.x < b.x + b.w and b.x < a.x + a.w and a.y < b.y + b.h and b.y < a.y + a.h
+end
+
+-- frames of a real game (clears, falls, particles, the ghost), and the level's info
+local function gameFrames(n, every)
+  local h = headless.new(levels.load(1), { seed = 3 })
+  local drv = policy.driver(prop.gen(11), "player")
+  local out = {}
+  for i = 1, n do
+    local evs = drv(i, h.game.session)
+    if evs == false then break end
+    headless.frame(h, evs or {})
+    if i % every == 0 then out[#out + 1] = h.last end
+  end
+  return out, h.game.info
+end
+
+-- the colours a cell's gem may be drawn in (its body and edges)
+local function shadesOf(c)
+  local body = screen.gemColor(cell.color(c))
+  local light, dark = stamps.shades(body)
+  return { [body] = true, [light] = true, [dark] = true }
+end
+
+context("frontends.tui.screen: scales and layouts", function()
+  test("the scale is the largest that fits, everything is inside and centred, nothing overlaps", function()
+    for _, sz in ipairs(SIZES) do
+      local w, h = sz[1], sz[2]
+      for _, status in ipairs{ false, "REPLAY tick 1/2  playing 1x  branch 1/1" } do
+        local o = { help = true, status = status or nil, message = MESSAGE, timer = true }
+        local L = screen.layout(w, h, o)
+        local what = w .. "x" .. h .. (status and " (viewer)" or "")
+        assert_not_nil(L, what)
+        -- the largest: one more does not fit
+        local up = screen.layout(w, h, { help = true, status = status or nil, message = MESSAGE, timer = true, scale = L.scale + 1 })
+        if up.scale ~= L.scale then error(what .. ": scale " .. L.scale .. " but " .. up.scale .. " fits") end
+        assert_not_nil(up.note)
+        -- the rows below the composition: the footer and the status line
+        local bottom = h - 1 - ((status and L.statusRow) and 1 or 0)
+        local rects = { L.frame }
+        for _, r in pairs(L.panels) do rects[#rects + 1] = r end
+        for _, r in ipairs(rects) do
+          if r.x < 1 or r.y < 1 or r.x + r.w - 1 > w or r.y + r.h - 1 > bottom then
+            error(string.format("%s: %d,%d %dx%d is outside", what, r.x, r.y, r.w, r.h))
+          end
+        end
+        -- the board's border may move a column with the shake: panels stay 2 columns away
+        local shaken = { x = L.frame.x - 1, y = L.frame.y, w = L.frame.w + 2, h = L.frame.h }
+        local names = {}
+        for name, r in pairs(L.panels) do
+          if overlap(r, shaken) then error(what .. ": " .. name .. " overlaps the board") end
+          for _, other in ipairs(names) do
+            if overlap(r, L.panels[other]) then error(what .. ": " .. name .. " overlaps " .. other) end
+          end
+          names[#names + 1] = name
+        end
+        -- centred: the margins differ by a column or a row at most
+        local left, right = L.x0 - 1, w - (L.x0 + L.Wc - 1)
+        local top, below = L.y0 - 1, bottom - (L.y0 + L.Hc - 1)
+        if math.abs(left - right) > 1 or math.abs(top - below) > 1 then
+          error(string.format("%s: margins %d / %d, %d / %d", what, left, right, top, below))
+        end
+        assert_equal(L.board.w, 9 * 2 * L.scale)
+        assert_equal(L.board.h, 21 * L.scale)
+      end
+    end
+    -- some sizes and their scales and layouts
+    local function pick(w, h) local L = screen.layout(w, h, { help = true, message = MESSAGE }); return L.scale .. " " .. L.kind end
+    assert_equal(pick(48, 24), "1 side")
+    assert_equal(pick(80, 24), "1 two")
+    assert_equal(pick(80, 50), "2 side")
+    assert_equal(pick(120, 40), "1 two")
+    assert_equal(pick(200, 60), "2 two")
+    assert_equal(pick(250, 70), "3 two")
+    assert_equal(pick(100, 100), "4 side")
+    assert_equal(pick(40, 60), "2 stack")
+  end)
+
+  test("drawn at every size: inside the composition, every board gem fills its scaled cell, the message whole", function()
+    local frames = gameFrames(900, 30)
+    local info = { number = 1, name = "Test Level", message = MESSAGE }
+    for _, sz in ipairs(SIZES) do
+      local w, h = sz[1], sz[2]
+      for _, data in ipairs(frames) do
+        local g = screen.new(w, h)
+        local L = screen.game(g, data, info, { help = "keys" })
+        local s = L.scale
+        -- nothing outside the composition but the footer (the particles may fly out of the board)
+        for y = 1, h - 1 do
+          for x = 1, w do
+            local i = (y - 1) * w + x
+            if g.ch[i] ~= " " or g.bg[i] then
+              local inside = x >= L.x0 - 1 and x <= L.x0 + L.Wc and y >= L.y0 and y < L.y0 + L.Hc
+              local particle = g.ch[i] == "*" or g.ch[i] == "+" or g.ch[i] == "." or g.ch[i] == "✦" or g.ch[i] == "•" or g.ch[i] == "·"
+              if not inside and not particle then error(string.format("%dx%d: '%s' at %d,%d", w, h, g.ch[i], x, y)) end
+            end
+          end
+        end
+        -- the board's gems at rest: their whole rectangle in their colours
+        local B = L.board
+        local shift = data.shake and math.max(-1, math.min(1, math.floor(data.shake.x + 0.5))) or 0
+        for _, it in ipairs(data.gems) do
+          if it.source == "board" and it.x == it.col and it.y == it.row and cell.kind(it.cell) == "normal" then
+            local ok = shadesOf(it.cell)
+            for k = 0, s - 1 do
+              for dx = 0, 2 * s - 1 do
+                local x, y = B.x + shift + (it.col - 1) * 2 * s + dx, B.y + (it.row - 1) * s + k
+                local i = (y - 1) * w + x
+                if not (ok[g.bg[i]] or ok[g.fg[i]]) then
+                  error(string.format("%dx%d scale %d: the gem at %d,%d is not at %d,%d ('%s')", w, h, s, it.col, it.row, x, y, g.ch[i]))
+                end
+              end
+            end
+          end
+        end
+        -- the level's message, whole, when the panel has room for it
+        local head = L.panels.left or L.panels.top or L.panels.right
+        local lines = {}
+        for y = head.y, head.y + head.h - 1 do
+          lines[#lines + 1] = table.concat(g.ch, "", (y - 1) * w + head.x, (y - 1) * w + head.x + head.w - 1)
+        end
+        local text = table.concat(lines, " "):gsub("%s+", " ")
+        assert_match("Test Level", text)
+        if L.kind == "two" or L.kind == "stack" or h >= 40 then
+          if not text:find(MESSAGE, 1, true) then error(w .. "x" .. h .. ": the message is cut: " .. text) end
+        end
+      end
+    end
+  end)
+
+  test("the differ round-trips through a terminal at every scale", function()
+    local frames, info = gameFrames(600, 10)
+    for _, sz in ipairs{ { 80, 24 }, { 120, 50 }, { 250, 70 }, { 100, 100 } } do
+      for _, mode in ipairs{ "truecolor", "256" } do
+        local w, h = sz[1], sz[2]
+        local v = vt.new(w, h)
+        local prev
+        for n, data in ipairs(frames) do
+          local g = screen.new(w, h)
+          screen.game(g, data, info, { help = "keys", ascii = n % 7 == 0 })
+          vt.feed(v, (prev and "" or ansi.ENTER) .. ansi.diff(prev, g, mode))
+          prev = g
+          local want, got = screen.text(g), vt.text(v)
+          for y = 1, h do
+            if got[y] ~= want[y] then error(w .. "x" .. h .. " frame " .. n .. " row " .. y .. ": '" .. got[y] .. "' ~= '" .. want[y] .. "'") end
+          end
+          if n % 9 == 0 then
+            for i = 1, w * h do
+              local x, y = (i - 1) % w + 1, math.floor((i - 1) / w) + 1
+              local _, fg, bg = vt.at(v, x, y)
+              if fg ~= (g.fg[i] and ansi.color(g.fg[i], mode, false) or nil) or bg ~= (g.bg[i] and ansi.color(g.bg[i], mode, true) or nil) then
+                error("colours at " .. x .. "," .. y)
+              end
+            end
+          end
+        end
+      end
+    end
+  end)
+
+  test("ASCII at every scale writes only ASCII", function()
+    local frames, info = gameFrames(400, 40)
+    for s = 1, 4 do
+      for _, data in ipairs(frames) do
+        local g = screen.new(120, 100)
+        local L = screen.game(g, data, info, { ascii = true, scale = s, help = "keys" })
+        assert_equal(L.scale, s)
+        for _, ch in ipairs(g.ch) do if #ch ~= 1 then error("scale " .. s .. ": '" .. ch .. "'") end end
+      end
+    end
+  end)
+
+  test("a forced scale that fits is used; one that does not falls back with a note", function()
+    local g = screen.new(250, 70)
+    local L = screen.game(g, frameWith{}, { name = "x" }, { scale = 2, help = "keys" })
+    assert_equal(L.scale, 2)
+    assert_nil(L.note)
+    g = screen.new(80, 24)
+    L = screen.game(g, frameWith{}, { name = "x" }, { scale = 3, help = "keys" })
+    assert_equal(L.scale, 1)
+    assert_match("scale 3 does not fit 80x24: scale 1", table.concat(screen.text(g), "\n"))
+    L = screen.game(screen.new(80, 24), frameWith{}, { name = "x" }, { scale = "auto" })
+    assert_equal(L.scale, 1)
+  end)
+
+  test("a gem between two rows is drawn with half blocks (Unicode), on a whole row in ASCII", function()
+    local c = cell.normal{ color = 2 }
+    local function at(y, ascii, s)
+      local g = screen.new(120, 100)
+      local L = screen.game(g, frameWith{ { source = "falling", cell = c, x = 1, y = y, col = 1, row = 11 } }, INFO_X, { ascii = ascii, scale = s })
+      local out = {}
+      for k = 0, 2 * s do
+        local x, yy = L.board.x, L.board.y + math.floor((y - 1) * s) + k - 0
+        local i = (yy - 1) * g.w + x
+        out[#out + 1] = g.ch[i] .. g.ch[i + 1]
+      end
+      return table.concat(out, "|")
+    end
+    assert_equal(at(10, false, 1), "  |  |  ")
+    assert_equal(at(10.5, false, 1), "▄▄|▀▀|  ")
+    assert_equal(at(10.5, true, 1):sub(1, 5), "  |  ")
+    -- scale 2: a quarter of a cell is half a row: the rounded top corners, the body, the bottom edge
+    assert_equal(at(10.25, false, 2), " ▄|  | ▀|  |  ")
+  end)
+
+  test("each kind of cell at scales 2 and 3", function()
+    local function draw(c, s, ascii)
+      local g = screen.new(250, 100)
+      local L = screen.game(g, frameWith{ { source = "board", cell = c, x = 2, y = 5, col = 2, row = 5 } }, INFO_X, { scale = s, ascii = ascii })
+      local rows = {}
+      for k = 0, s - 1 do
+        local y = L.board.y + 4 * s + k
+        local x = L.board.x + 2 * s
+        rows[#rows + 1] = table.concat(g.ch, "", (y - 1) * g.w + x, (y - 1) * g.w + x + 2 * s - 1)
+      end
+      return table.concat(rows, "|")
+    end
+    -- (▀ in the top and bottom rows: the lighter and darker edges; ▄ ▀ in the corners: rounded)
+    assert_equal(draw(cell.normal{ color = 1 }, 2), "▄▀▀▄|▀▀▀▀")
+    assert_equal(draw(cell.normal{ color = 1 }, 2, true), "/  \\|\\  /")
+    assert_equal(draw(cell.normal{ color = 1, selected = true }, 2), "◆▀▀◆|▀▀▀▀")
+    assert_equal(draw(cell.normal{ color = 1, selected = true }, 2, true), "*  *|\\  /")
+    assert_equal(draw(cell.normal{ color = 1, pinned = true }, 2), "▀▀▀▀|▪▀▀▪")
+    assert_equal(draw(cell.normal{ color = 1, pinned = true }, 2, true), "    |=  =")
+    assert_equal(draw(cell.normal{ color = 1, stays = 4 }, 2), "▄4 ▄|▀▀▀▀")
+    assert_equal(draw(cell.normal{ color = 1, bomb = "r" }, 2), "▄──▶|▀▀▀▀")
+    assert_equal(draw(cell.normal{ color = 1, bomb = "lr" }, 2), "◀✛─▶|▀▀▀▀")
+    assert_equal(draw(cell.normal{ color = 1, bomb = "lr" }, 2, true), "<+->|\\  /")
+    assert_equal(draw(cell.wild(), 2), "▄✦✦▄|▀▀▀▀")
+    assert_equal(draw(cell.wild(), 2, true), "/ *\\|\\* /")
+    assert_equal(draw(cell.burn(), 2), "▄░░▄|▀▓▓▀")
+    assert_equal(draw(cell.obstacle(), 2), "▄░░▄|▀░░▀")
+    assert_equal(draw(cell.wall(), 2), "▓▓▓▓|▓▓▓▓")
+    assert_equal(draw(cell.normal{ color = 1, stays = 3 }, 3), "▄▀▀█▀▄| ▀▀█  |▀▀▀▀▀▀") -- a big digit
+    assert_equal(draw(cell.normal{ color = 1, bomb = "d" }, 3), "▄▀▀▀▀▄|  │   |▀▀▼▀▀▀")
+    assert_equal(draw(cell.normal{ color = 1, bomb = "lr" }, 3), "▄▀▀▀▀▄|◀─✛──▶|▀▀▀▀▀▀")
+    assert_equal(draw(cell.burn(), 3), "▄░░░░▄|▒▒▒▒▒▒|▀▓▓▓▓▀")
+  end)
+
+  test("the landing ghost and the next piece follow the scale", function()
+    for s = 1, 3 do
+      local g = screen.new(250, 100)
+      local L = screen.game(g, frameWith({}, { ghost = { x = 4, y = 15 } }), INFO_X, { scale = s })
+      local x, y = L.board.x + 3 * 2 * s, L.board.y + 14 * s
+      assert_equal(g.ch[(y - 1) * g.w + x], "┌")
+      assert_equal(g.ch[(y + 3 * s - 2) * g.w + x + 2 * s - 1], "┘")
+      local text = table.concat(screen.text(g), "\n")
+      assert_match("Next", text)
+    end
+  end)
+end)
+
+context("frontends.tui.loop: resizing", function()
+  local dir = (os.getenv("TMPDIR") or "/tmp") .. "/columns-tui-resize-" .. tostring(os.time())
+  local savedDir, savedFile
+  before(function()
+    savedDir, savedFile = recordings.DIR, progress.FILE
+    files.mkdir(dir)
+    recordings.DIR, progress.FILE = dir .. "/recordings", dir .. "/mlr.dat"
+  end)
+  after(function()
+    recordings.DIR, progress.FILE = savedDir, savedFile
+    os.execute("rm -rf '" .. dir .. "'")
+  end)
+
+  test("a resize during play lays the screen out again, with nothing left over", function()
+    local sizes = { { 250, 70 }, { 80, 24 }, { 120, 50 }, { 30, 10 }, { 100, 100 } }
+    local k = 1
+    local t = fakeTerm(80, 24, function(n) if n > 520 then return nil end return n % 40 == 0 and keys.bytes("space") or "" end)
+    t.size = function() return sizes[k][1], sizes[k][2] end
+    local ui
+    local scales = {}
+    local function check()
+      -- the terminal shows junk, then what was written since the resize: only the new screen
+      local w, h = sizes[k][1], sizes[k][2]
+      local v = vt.new(w, h)
+      vt.feed(v, ansi.ENTER)
+      local junk = {}
+      for i = 1, h do junk[#junk + 1] = string.format("\27[%d;1H%s", i, string.rep("#", w)) end
+      vt.feed(v, table.concat(junk))
+      vt.feed(v, table.concat(t.out))
+      local want, got = screen.text(ui.grid), vt.text(v)
+      for y = 1, h do
+        if got[y] ~= want[y] then error(w .. "x" .. h .. " row " .. y .. ": '" .. got[y] .. "' ~= '" .. want[y] .. "'") end
+      end
+    end
+    loop.run(t, { level = 1, seed = 2, colors = "256", observe = function(u)
+      ui = u
+      if t.n % 100 == 0 and t.n <= 100 * #sizes then
+        check()
+        do
+          local L = screen.layout(sizes[k][1], sizes[k][2], { help = true })
+          scales[#scales + 1] = L and L.scale or 0
+        end
+        k = math.min(#sizes, k + 1)
+        t.out = {}
+      end
+    end })
+    assert_equal(table.concat(scales, " "), "3 1 2 0 4")
+  end)
+
+  test("the replay viewer keeps its status line at every size", function()
+    local h = headless.new(levels.load(1), { seed = 9 })
+    for _ = 1, 200 do headless.frame(h, {}) end
+    require("game.app").leave(h.game)
+    local _, data = next(h.saved)
+    for _, sz in ipairs{ { 48, 24 }, { 80, 24 }, { 120, 50 }, { 250, 70 }, { 40, 60 } } do
+      local t = fakeTerm(sz[1], sz[2], function(n) if n > 40 then return nil end return "" end)
+      local ui
+      loop.run(t, { replay = data, colors = "256", observe = function(u) ui = u end })
+      local text = table.concat(screen.text(ui.grid), "\n")
+      assert_match("REPLAY", text)
+      assert_match("tick", text)
+      if sz[1] >= 80 then assert_match("space pause", text) end
+    end
   end)
 end)
