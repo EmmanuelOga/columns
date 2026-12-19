@@ -6,22 +6,15 @@ return {
   message = "Welcome!\nMatch at least 3 colors in any direction to destroy the gems. Complete "..
     matchesNeeded.." gems to clear this level.",
 
+  music = "trance",
+  background = "drops",
+
   timer = false,
-  countDownSpeed = 10, -- only used if timer is true. Controls the speed of the timer.
+  mins = { vert = 3, horz = 3, upDiag = 3, downDiag = 3 },
 
-  newColumn = function(column)
-    return column
+  -- newPiece: the default (three random colours).
+
+  checkObjectives = function(view)
+    return view.levelMatches >= matchesNeeded
   end,
-
-  music= "trance",
-  background= "drops",
-
-  vert = 3,
-  horz = 3,
-  upDiag = 3,
-  downDiag = 3,
-
-  checkObjectives = function(game)
-    return game.scores.levelMatches >= matchesNeeded
-  end
 }

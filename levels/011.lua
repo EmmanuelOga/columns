@@ -1,56 +1,52 @@
 local matchesNeeded = 50
-local bombs = {"lr", "ud", "14", "23"}
+local bombs = { "lr", "ud", "14", "23" }
 
 return {
   number = 11,
   name = "Long matches needed",
   message = "This time only matches of length 4 or more will be accepted. Good luck! Match " .. matchesNeeded .. " to proceed.",
 
+  music = "music",
+  background = "interference",
+
   timer = true,
-  countDownSpeed = 12, -- only used if timer is true. Controls the speed of the timer.
+  countDownSpeed = 12, -- subtracted from the countdown every tick (see core/sim.lua)
+  mins = { vert = 4, horz = 4, upDiag = 4, downDiag = 4 },
 
-  newColumn = function(column)
-    probability(column, { 1/10, "normal", function(n) column[n] = gems.wild() end })
-    probability(column, {
-      1/10, "any",    function(n) column[n].bomb = bombs[math.random(#bombs)] end,
-      1/10, "normal", function(n) column[3] = gems.burn() end,
-      1/10, "normal", function(n) column[3] = gems.obstacle() end,
+  map = [[
+    | . . . . . . . . F |
+    | . . . . . . . . F |
+    | . . . . . . . . F |
+    | . . . . . . . . F |
+    | . . . . . . . . F |
+    | F . . . . . . . . |
+    | F . . . . . . . . |
+    | F . . . . . . . . |
+    | F . . . . . . . F |
+    | . . . . . . . . F |
+    | . . . . . . . . F |
+    | . . . . . . . . F |
+    | F . . . . . . . F |
+    | F . . . . . . . . |
+    | F . . . . . . . . |
+    | F . . . . . . . . |
+  ]],
+
+  newPiece = function(ctx)
+    local piece = ctx.cells
+    chance(ctx, piece, { 1/10, "normal", function(n) piece[n] = cell.wild() end })
+    chance(ctx, piece, {
+      1/10, "any",    function(n)
+        -- only normal gems carry bombs in the core (the old game also armed wildcards)
+        if cell.kind(piece[n]) == "normal" then piece[n] = cell.withBomb(piece[n], pick(ctx, bombs)) end
+      end,
+      1/10, "normal", function() piece[3] = cell.burn() end,
+      1/10, "normal", function() piece[3] = cell.obstacle() end,
     })
-
-    return column
+    return piece
   end,
 
-  boardMap = function()
-    return [[
-      | . . . . . . . . F |
-      | . . . . . . . . F |
-      | . . . . . . . . F |
-      | . . . . . . . . F |
-      | . . . . . . . . F |
-      | F . . . . . . . . |
-      | F . . . . . . . . |
-      | F . . . . . . . . |
-      | F . . . . . . . F |
-      | . . . . . . . . F |
-      | . . . . . . . . F |
-      | . . . . . . . . F |
-      | F . . . . . . . F |
-      | F . . . . . . . . |
-      | F . . . . . . . . |
-      | F . . . . . . . . |
-    ]], {
-    }
+  checkObjectives = function(view)
+    return view.levelMatches >= matchesNeeded
   end,
-
-  music= "music",
-  background= "interference",
-
-  vert = 4,
-  horz = 4,
-  upDiag = 4,
-  downDiag = 4,
-
-  checkObjectives = function(game)
-    return game.scores.levelMatches >= matchesNeeded
-  end
 }

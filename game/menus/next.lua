@@ -8,7 +8,7 @@ local levelLoader = require('game.levelLoader')
 
 local function mainMenu(game)
   local self = menus(K.MENUS_X0, K.MENUS_Y0, 1.1)
-  local theEnd = not levelLoader(nil, game.level.number + 1)
+  local theEnd = not levelLoader(game.level.number + 1)
 
   self.onEnter = function()
     chunky.setMode('interference')

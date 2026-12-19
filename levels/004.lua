@@ -1,44 +1,35 @@
 local matchesNeeded = 200
 
-local firstTime = true
-
 return {
   number = 4,
   name = "Time constraints",
   message = "On some levels you'll be running against the clock. Don't let the timer reach 0! Complete " ..
     matchesNeeded .. " matches to proceed.",
 
+  music = "satell",
+  background = "interference",
+
   timer = true,
-  countDownSpeed = 15, -- only used if timer is true. Controls the speed of the timer.
+  countDownSpeed = 15, -- subtracted from the countdown every tick (see core/sim.lua)
+  mins = { vert = 3, horz = 3, upDiag = 3, downDiag = 3 },
 
-  newColumn = function(column)
-    if firstTime then column[2] = gems.obstacle(); firstTime = false end
-    probability(column, {
-      1/15, "normal", function(n) column[n] = gems.wild() end,
-      1/50, "normal", function(n) column[n] = gems.obstacle() end
+  map = [[
+    | F . . . . . . . F |
+    | F F . . . . . F F |
+    | F F F . . . F F F |
+  ]],
+
+  newPiece = function(ctx)
+    local piece = ctx.cells
+    if ctx.index == 1 then piece[2] = cell.obstacle() end
+    chance(ctx, piece, {
+      1/15, "normal", function(n) piece[n] = cell.wild() end,
+      1/50, "normal", function(n) piece[n] = cell.obstacle() end,
     })
-    return column
+    return piece
   end,
 
-  boardMap = function()
-    return [[
-      | F . . . . . . . F |
-      | F F . . . . . F F |
-      | F F F . . . F F F |
-    ]], {
-      A = {"normal", {color=4, fixed=true}}
-    }
+  checkObjectives = function(view)
+    return view.levelMatches >= matchesNeeded
   end,
-
-  music= "satell",
-  background= "interference",
-
-  vert = 3,
-  horz = 3,
-  upDiag = 3,
-  downDiag = 3,
-
-  checkObjectives = function(game)
-    return game.scores.levelMatches >= matchesNeeded
-  end
 }

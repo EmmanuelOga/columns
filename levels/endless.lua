@@ -5,32 +5,28 @@ return {
   name = "Endless Mode",
   message = "Match as many gems as you can!",
 
+  music = "trance",
+  background = "drops",
+
   timer = true,
-  countDownSpeed = 5,
+  countDownSpeed = 5, -- subtracted from the countdown every tick (see core/sim.lua)
+  mins = { vert = 3, horz = 3, upDiag = 3, downDiag = 3 },
 
-  newColumn = function(column)
-    probability(column, {
-      1/10, "normal", function(n) column[n] = gems.wild() end,
-      1/10, "any",    function(n) column[3] = gems.burn() end,
+  newPiece = function(ctx)
+    local piece = ctx.cells
+    chance(ctx, piece, {
+      1/10, "normal", function(n) piece[n] = cell.wild() end,
+      1/10, "any",    function() piece[3] = cell.burn() end,
       1/10, "normal", function(n)
-        local b = math.random(#bombs)
-        column[n].bomb = string.sub(bombs, b, b)
+        local b = ctx.random(#bombs)
+        piece[n] = cell.withBomb(piece[n], string.sub(bombs, b, b))
       end,
-      1/10, "normal", function(n) column[n].stays = math.random(5) end,
+      1/10, "normal", function(n) piece[n] = cell.withStays(piece[n], ctx.random(5)) end,
     })
-
-    return column
+    return piece
   end,
 
-  music= "trance",
-  background= "drops",
-
-  vert = 3,
-  horz = 3,
-  upDiag = 3,
-  downDiag = 3,
-
-  checkObjectives = function(game)
+  checkObjectives = function(view)
     return false -- never!
-  end
+  end,
 }

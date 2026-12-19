@@ -29,5 +29,5 @@ files["tests"] = {
 
 -- names game/levelLoader.lua puts in a level's environment (besides the standard ones)
 files["levels"] = {
-  read_globals = { "K", "gems", "columns", "probability", "mapParser", "random", "board" },
+  read_globals = { "cell", "chance", "pick" },
 }

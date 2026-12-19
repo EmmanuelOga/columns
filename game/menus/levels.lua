@@ -22,7 +22,7 @@ local function levelMenu()
 
   for i = 1, 50 do
     if i > maxLevelReached then break end
-    local level = levelLoader(nil, i)
+    local level = levelLoader(i)
     if not level then break end
     self.add(i..". "..level.name, function() return require("game.single")(i) end)
   end

@@ -1,44 +1,40 @@
 local matchesNeeded = 50
-local bombs = {"lr", "ud", "14", "23"}
+local bombs = { "lr", "ud", "14", "23" }
 
 return {
   number = 9,
   name = "Diagonals Disabled",
   message = "Diagonal matches are diabled for this level. Make sure you destroy " .. matchesNeeded .. " to proceed.",
 
+  music = "4u",
+  background = "interference",
+
   timer = true,
-  countDownSpeed = 12, -- only used if timer is true. Controls the speed of the timer.
+  countDownSpeed = 12, -- subtracted from the countdown every tick (see core/sim.lua)
+  mins = { vert = 3, horz = 3, upDiag = false, downDiag = false },
 
-  newColumn = function(column)
-    probability(column, { 1/10, "normal", function(n) column[n] = gems.wild() end })
-    probability(column, {
-      1/10, "any",    function(n) column[n].bomb = bombs[math.random(#bombs)] end,
-      1/10, "normal", function(n) column[3] = gems.burn() end,
+  map = [[
+    | . . . . . . . . . |
+    | . . . . F . . . . |
+    | . . . F . F . . . |
+    | . . F . . . F . . |
+    | . F . . . . . F . |
+  ]],
+
+  newPiece = function(ctx)
+    local piece = ctx.cells
+    chance(ctx, piece, { 1/10, "normal", function(n) piece[n] = cell.wild() end })
+    chance(ctx, piece, {
+      1/10, "any",    function(n)
+        -- only normal gems carry bombs in the core (the old game also armed wildcards)
+        if cell.kind(piece[n]) == "normal" then piece[n] = cell.withBomb(piece[n], pick(ctx, bombs)) end
+      end,
+      1/10, "normal", function() piece[3] = cell.burn() end,
     })
-
-    return column
+    return piece
   end,
 
-  boardMap = function()
-    return [[
-      | . . . . . . . . . |
-      | . . . . F . . . . |
-      | . . . F . F . . . |
-      | . . F . . . F . . |
-      | . F . . . . . F . |
-    ]], {
-    }
+  checkObjectives = function(view)
+    return view.levelMatches >= matchesNeeded
   end,
-
-  music= "4u",
-  background= "interference",
-
-  vert = 3,
-  horz = 3,
-  upDiag = false,
-  downDiag = false,
-
-  checkObjectives = function(game)
-    return game.scores.levelMatches >= matchesNeeded
-  end
 }

@@ -1,57 +1,49 @@
-
 return {
   number = 5,
   name = "Arrow Match!",
   message = "Match arrow blocks to destroy the whole line in the direction the arrow goes. Destroy the selected gems to clear the level.",
 
+  music = "economic",
+  background = "interference",
+
   timer = false,
-  countDownSpeed = 15, -- only used if timer is true. Controls the speed of the timer.
+  mins = { vert = 3, horz = 3, upDiag = 3, downDiag = 3 },
 
-  newColumn = function(column)
-    probability(column, {
-      1/10, "normal", function(n) column[n] = gems.wild() end,
-    })
-    return column
+  map = [[
+    | F F F . . . F F F |
+    | F C F . . . F D F |
+    | F F F . . . F F F |
+    | . . . . . . . . . |
+    | . . . . . . . . . |
+    | . . . . . . . . . |
+    | . . . . . . . . . |
+    | . . F F F . F F F |
+    | . . F G F . F E F |
+    | . . F F F . F F F |
+    | . . . . . . . . . |
+    | . . . . . . . . . |
+    | . . . . . . . . . |
+    | . . . . . . . . . |
+    | F F F . . . F 5 F |
+    | F B F . . . F A F |
+    | F F F . . . F F F |
+  ]],
+  legend = {
+    A = cell.normal{ color = 1, selected = true, bomb = "l" },
+    B = cell.normal{ color = 2, selected = true, bomb = "u" },
+    C = cell.normal{ color = 3, selected = true, bomb = "r" },
+    D = cell.normal{ color = 4, selected = true, bomb = "d" },
+    E = cell.normal{ color = 5, selected = true, bomb = "l" },
+    G = cell.normal{ color = 6, selected = true },
+  },
+
+  newPiece = function(ctx)
+    local piece = ctx.cells
+    chance(ctx, piece, { 1/10, "normal", function(n) piece[n] = cell.wild() end })
+    return piece
   end,
 
-  boardMap = function()
-    return [[
-      | F F F . . . F F F |
-      | F C F . . . F D F |
-      | F F F . . . F F F |
-      | . . . . . . . . . |
-      | . . . . . . . . . |
-      | . . . . . . . . . |
-      | . . . . . . . . . |
-      | . . F F F . F F F |
-      | . . F G F . F E F |
-      | . . F F F . F F F |
-      | . . . . . . . . . |
-      | . . . . . . . . . |
-      | . . . . . . . . . |
-      | . . . . . . . . . |
-      | F F F . . . F 5 F |
-      | F B F . . . F A F |
-      | F F F . . . F F F |
-    ]], {
-      A = {"normal", {color=1, selected=true, bomb="l"}},
-      B = {"normal", {color=2, selected=true, bomb="u"}},
-      C = {"normal", {color=3, selected=true, bomb="r"}},
-      D = {"normal", {color=4, selected=true, bomb="d"}},
-      E = {"normal", {color=5, selected=true, bomb="l"}},
-      G = {"normal", {color=6, selected=true}},
-    }
+  checkObjectives = function(view)
+    return view.selectedCount == 0
   end,
-
-  music= "economic",
-  background= "interference",
-
-  vert = 3,
-  horz = 3,
-  upDiag = 3,
-  downDiag = 3,
-
-  checkObjectives = function(game)
-    return game.board.selectedCount() == 0
-  end
 }
