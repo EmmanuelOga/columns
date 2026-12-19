@@ -1,2 +1,21 @@
 [tools]
 lua = "5.1"
+
+# luacheck and telescope (tsc) are LuaRocks packages installed into this Lua.
+
+[tasks.lint]
+description = "Static checks with luacheck (config: .luacheckrc)"
+run = "luacheck ."
+
+[tasks.test]
+description = "Run the telescope tests"
+run = "tsc --load=tests/helper.lua tests/*_test.lua"
+
+[tasks.run]
+description = "Run the game (love on PATH, else the macOS app bundle)"
+run = "if command -v love >/dev/null 2>&1; then love .; else /Applications/love.app/Contents/MacOS/love .; fi"
+
+[tasks.smoke]
+description = "Play through every screen muted, take screenshots, exit non-zero on any Lua error"
+env = { COLUMNS_SMOKE = "1" }
+run = "if command -v love >/dev/null 2>&1; then love .; else /Applications/love.app/Contents/MacOS/love .; fi"
