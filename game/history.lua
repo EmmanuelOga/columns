@@ -25,10 +25,14 @@
 --     rewinds walk back piece by piece;
 --   * at the first checkpoint it restarts the first piece: a rewind always restores
 --     something while there is a checkpoint.
+--   * from "over", a checkpoint whose piece appeared on top of the pile is no use (the piece
+--     would lock into game over again within a moment), so that one is dropped as well and
+--     the game goes back to the piece before it, the one whose placement can be changed.
 -- Afterwards the history ends at the restored checkpoint: the abandoned future is gone (no
 -- redo). Phase "won" is final: rewind returns nil and changes nothing.
 
-local sim = require("core.sim")
+local sim   = require("core.sim")
+local board = require("core.board")
 
 local history = {}
 
@@ -62,11 +66,25 @@ function history.latest(h)
   return h[h.n]
 end
 
+-- whether the piece of a checkpoint appeared overlapping gems already on the board.
+local function buried(snapshot)
+  local p = snapshot.piece
+  if not p then return false end
+  for i = 0, 2 do
+    if not board.isFree(snapshot.board, p.x, p.y + i) then return true end
+  end
+  return false
+end
+
 function history.rewind(h, state)
   if h.n == 0 then error("game.history: rewind with no checkpoint", 2) end
   if state.phase == "won" then return nil end
   local fresh = state.phase == "falling" and state.tick - h[h.n].tick <= history.GRACE_TICKS
   if fresh and h.n > 1 then
+    h[h.n] = nil
+    h.n = h.n - 1
+  end
+  if state.phase == "over" and h.n > 1 and buried(h[h.n]) then
     h[h.n] = nil
     h.n = h.n - 1
   end

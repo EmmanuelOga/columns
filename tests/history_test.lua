@@ -79,7 +79,7 @@ context("game.history", function()
     assert_equal(back.tick, 0)
   end)
 
-  test("clearing, settling and game over go back to the latest checkpoint", function()
+  test("clearing and settling go back to the latest checkpoint; game over too, unless its piece is buried", function()
     local lvl = { mins = ALL3, timer = false, newPiece = function() return { cell.normal{ color = 1 }, cell.normal{ color = 1 }, cell.normal{ color = 1 } } end }
     local h, state = history.new(), sim.new(lvl, { seed = 1, w = 5, h = 8, config = CONFIG })
     history.record(h, state)
@@ -96,7 +96,8 @@ context("game.history", function()
     while s2.phase ~= "over" do nextPiece(h2, s2, { hardDrop = true }) end
     local count = history.count(h2)
     back = history.rewind(h2, s2)
-    assert_equal(history.count(h2), count)
+    -- (this pile ends with a piece that appeared on top of it: see the next test)
+    assert_true(history.count(h2) == count or history.count(h2) == count - 1)
     assert_equal(back.phase, "falling")
     assert_equal(back.pieces, history.latest(h2).pieces)
   end)
@@ -150,5 +151,24 @@ context("game.history", function()
     assert_equal(state.phase, "won")
     assert_nil(history.rewind(h, state))
     assert_equal(history.count(h), 1)
+  end)
+
+  test("from game over it skips a checkpoint whose piece appeared on top of the pile", function()
+    local h, state = history.new(), new()
+    history.record(h, state)
+    -- pile every piece in the spawn column until the game ends.
+    for _ = 1, 200 do
+      if state.phase == "over" then break end
+      nextPiece(h, state, { hardDrop = true })
+    end
+    assert_equal(state.phase, "over")
+    local fatal = history.latest(h)
+    assert_false(board.isFree(fatal.board, fatal.piece.x, fatal.piece.y + 2))
+    local count = history.count(h)
+    local back = history.rewind(h, state)
+    assert_equal(back.phase, "falling")
+    assert_equal(history.count(h), count - 1)
+    assert_equal(back.pieces, fatal.pieces - 1)
+    for i = 0, 2 do assert_true(board.isFree(back.board, back.piece.x, back.piece.y + i)) end
   end)
 end)

@@ -67,10 +67,14 @@ context("rewind, end to end", function()
 
       -- the first rewind goes to the latest checkpoint unless the piece is fresh.
       local fresh = state.phase == "falling" and state.tick - history.latest(h).tick <= history.GRACE_TICKS
+      -- from game over a checkpoint whose piece appeared on top of the pile is skipped.
+      local last, buried = history.latest(h), false
+      for i = 0, 2 do buried = buried or not board.isFree(last.board, last.piece.x, last.piece.y + i) end
+      local skipped = state.phase == "over" and buried
       local N = 4
       local restored = state
       for _ = 1, N do restored = history.rewind(h, restored) end
-      local want = P - (N - 1) - (fresh and 1 or 0)
+      local want = P - (N - 1) - (fresh and 1 or 0) - (skipped and 1 or 0)
       assert_equal(restored.pieces, want)
       assert_equal(history.count(h), want) -- one checkpoint per piece, from piece 1
       assert_true(sameAt(restored, marks[want]))
