@@ -30,7 +30,7 @@ local function chunkyInterference(chunky)
     matrix, buf = matrix.smoothTo(buf)
 
     for i, j in chunky.coords() do
-      d = matrix[i][j]
+      local d = matrix[i][j]
       chunky.put(i, j, c, 1, easing.inExpo(d, 0, 1, 1))
     end
   end)

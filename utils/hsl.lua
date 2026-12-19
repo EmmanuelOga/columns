@@ -19,6 +19,7 @@ local function hsl(h, s, l, alpha)
   if s == 0 then -- HSL from 0 to 1
     return l, l, l, alpha or 1
   else
+     local v1, v2
      if l < 0.5 then
        v2 = l * (1 + s)
      else

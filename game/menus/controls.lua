@@ -7,6 +7,7 @@ local changeKeys = require('game.changeKeys')
 
 local function mainMenu(returnTo)
   local self = menus(K.MENUS_X0, K.MENUS_Y0, 1.1)
+  local selection
 
   self.add("Change Keys", function() return changeKeys(self) end)
   self.add("Back", function() return returnTo end)
@@ -15,6 +16,8 @@ local function mainMenu(returnTo)
     chunky.setMode('drops')
     self.selectItem(selection or 1); self.setMousePosition()
   end
+
+  self.onExit = function() selection = self.currentSelection() end
 
   self.draw = function()
     LG.setFont(K.MENUS_FONT)

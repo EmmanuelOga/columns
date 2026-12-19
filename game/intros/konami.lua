@@ -22,7 +22,7 @@ local function soundMenu(returnTo)
 
   local sounds = {}
   for sfx, _ in pairs(sound.sfxs) do
-    sounds[#sounds + 1] = {label="SFX: "..sfx, data=sfx, selected=lastSong==song}
+    sounds[#sounds + 1] = {label="SFX: "..sfx, data=sfx} -- (used to compare against an undefined global; the first option ended up selected either way)
   end
   self.add(sounds, function(sfx) sound.sfx(sfx) end)
 

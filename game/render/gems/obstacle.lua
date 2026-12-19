@@ -32,7 +32,7 @@ local function render(x, y)
   LG.setBlendMode("alpha")
 
   for i, current in ipairs(polysGem) do
-    light, alpha, poly = current[1], current[2], current[3]
+    local light, alpha, poly = current[1], current[2], current[3]
     LG.setColor(hsl(0, 0, 0.6 * light, alpha))
     LG.polygon("fill", poly)
   end

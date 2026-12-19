@@ -41,7 +41,7 @@ local polysGlitter = {
 
 local function glitter(r, g, b, alpha)
   for i, current in ipairs(polysGlitter) do
-    intensity, alpha, poly = current[1], current[2], current[3]
+    local intensity, alpha, poly = current[1], current[2], current[3] -- (alpha shadows the unused argument, as before)
     LG.setColor(r, g, b, intensity * alpha * K.GLITTER_LIGHT_STRENGTH)
     LG.polygon("fill", poly)
   end

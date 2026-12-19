@@ -8,6 +8,7 @@ local dashedRectangle = require("utils.love").dashedRectangle
 local unit = 16
 local function selected(x, y, forcedScale)
   LG.push()
+  local scale
   if forcedScale then scale = forcedScale else scale = K.NORMAL_GEM_SCALE end
   gemScale(scale, x, y)
 

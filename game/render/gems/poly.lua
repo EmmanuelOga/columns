@@ -35,7 +35,7 @@ local function gemPoly(color, brightness)
   brightness = brightness or 1
 
   for i, current in ipairs(polysGem) do
-    light, alpha, poly = current[1], current[2], current[3]
+    local light, alpha, poly = current[1], current[2], current[3]
     LG.setColor(hsl(color[1], color[2], color[3] * light * brightness, alpha))
     LG.polygon("fill", poly)
   end

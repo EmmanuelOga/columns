@@ -44,6 +44,7 @@ local function board(data)
   end
 
   self.set = function(x, y, val, ...)
+    local gem
     if type(val) == "string" then
       gem = gems[val](...)
     else

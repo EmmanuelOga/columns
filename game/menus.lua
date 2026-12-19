@@ -124,6 +124,7 @@ local function menus(x0, y0, separation, initialSelection)
 
   -- iterator, return an index from 1 to the item number, and from self.start to self.start + last visible item.
   local function visibleIndexes()
+    local start, finish
     if #items > K.MAX_MENU_ITEMS then
       start = self.start
       finish = math.min(start + K.MAX_MENU_ITEMS - 1, #items)
@@ -153,7 +154,7 @@ local function menus(x0, y0, separation, initialSelection)
     LG.setFont(K.MENUS_FONT)
     self.x0, self.y0 = x0, y0
 
-    local x, y, offset, item, start, finish
+    local x, y, offset, item
 
     local H = K.MENUS_FONT:getHeight(" ")
 

@@ -26,7 +26,9 @@ local function render(x, y, gemIdx, forcedScale)
   if forcedScale then
     scale = forcedScale
   else
-    if highlight then scale = tweens.scale.get().scale else scale = K.NORMAL_GEM_SCALE end
+    -- this used to read an undefined global 'highlight' (always nil) to choose
+    -- tweens.scale.get().scale; keep the branch that always ran.
+    scale = K.NORMAL_GEM_SCALE
   end
 
   LG.push()

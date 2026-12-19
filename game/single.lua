@@ -175,7 +175,7 @@ local function singlePlayer(levelNumber, prevScores)
     checkColumnPlacement()
 
     -- this performs the actual destroys, the blocks have a count down to destruction that needs to be updated continuosly.
-    destroys = board.destroyMatches(dt, destroyGemCallback)
+    local destroys = board.destroyMatches(dt, destroyGemCallback)
     if destroys > 0 then destroyMatchesCallback(dt, destroys) end
 
     if not won and not over and not column.fits() then sounds.sfx("nonfit") end

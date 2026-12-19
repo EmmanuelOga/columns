@@ -7,11 +7,14 @@ local chunky = require('game.render.chunky')
 
 local function soundMenu(returnTo)
   local self = menus(K.MENUS_X0, K.MENUS_Y0, 1.1)
+  local selection
 
   self.onEnter = function()
     chunky.setMode('interference')
     self.selectItem(selection or 1); self.setMousePosition()
   end
+
+  self.onExit = function() selection = self.currentSelection() end
 
   local function volumes(label, current)
     local volumes, val = {}

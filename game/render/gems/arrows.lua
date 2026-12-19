@@ -18,6 +18,7 @@ local tweens = tweener("loopforward") do
 end
 
 local function render(x, y, kind, high, colIdx)
+  local scale
   if high then scale = 4 else scale = 1.5 end
   if not type(colIdx) == "number" or not colIdx or colIdx < 1 or colIdx > K.NUM_GEMS then colIdx = 1 end
   local color = K.GEM_HSL_COLORS[colIdx]
@@ -28,7 +29,7 @@ local function render(x, y, kind, high, colIdx)
 
   -- displace by offset and save in the polis table
   for _, current in ipairs(arrow) do
-    poly = {}
+    local poly = {}
     for i, v in ipairs(current) do
       if i % 2 == 0 then poly[i] = v else poly[i] = v + offset end -- only translate x coordinate
     end

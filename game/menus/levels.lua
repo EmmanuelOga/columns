@@ -16,7 +16,7 @@ local function levelMenu()
 
   local maxLevelReached
   if LF.getInfo("mlr.dat", "file") then
-    mlr = LF.read("mlr.dat"); maxLevelReached = tonumber(mlr)
+    local mlr = LF.read("mlr.dat"); maxLevelReached = tonumber(mlr)
   else
     maxLevelReached = 1
   end
