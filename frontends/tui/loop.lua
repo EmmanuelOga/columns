@@ -7,7 +7,8 @@
 --
 --   loop.run(term, o) -> stats
 --     o = { level = n | "endless" (play it at once), seed, replay = recording data (the viewer),
---           replayName, ascii, colors = "truecolor" | "256" | "16", fps = redraws per second
+--           replayName, ascii, scale = n | "auto" (the board's scale, frontends/tui/screen.lua:
+--           the largest that fits by default), colors = "truecolor" | "256" | "16", fps = redraws per second
 --           (30), all = true (every level can be chosen), version,
 --           observe = function(ui) after every iteration (tests) }
 --     stats = { iterations, draws, bytes, seconds, updates }
@@ -179,10 +180,9 @@ function loop.run(term, o)
       screen.put(g, max(1, floor((cols - #HELP.menu) / 2) + 1), rows, HELP.menu, 0x808080)
     elseif ui.mode == "replay" then
       local data, info, status = viewer.frame(ui.viewer)
-      screen.game(g, data, info, { ascii = o.ascii, help = HELP.replay, title = "REPLAY" })
-      if cols >= screen.MIN_W and rows >= screen.MIN_H then screen.put(g, 1, rows - 1, status, 0xffd040, nil, true) end
+      screen.game(g, data, info, { ascii = o.ascii, help = HELP.replay, title = "REPLAY", status = status, scale = o.scale })
     else
-      local layout = screen.game(g, ui.data, ui.game.info, { ascii = o.ascii, help = HELP[ui.mode] })
+      local layout = screen.game(g, ui.data, ui.game.info, { ascii = o.ascii, help = HELP[ui.mode], scale = o.scale })
       if layout and (ui.mode == "paused" or ui.mode == "result") then
         local b = layout.board
         local title, lines
