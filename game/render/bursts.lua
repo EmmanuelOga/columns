@@ -55,15 +55,15 @@ end
 
 -- factory method for the battery of bursts (particle systems)
 local function bursts()
-  local battery, ps, col = dynArray(), nil, nil
+  local battery = dynArray()
 
   for i = 1, K.NUM_GEMS do
-    col = K.GEM_HSL_COLORS[i]
+    local col = K.GEM_HSL_COLORS[i]
     local image = glitterImage(hsl(col[1], col[2], col[3] * K.PARTICLES_INTENSITY))
 
     for x = 1, K.BOARD_WIDTH do
       for y = 1, K.BOARD_HEIGHT do
-        ps = burstPS((x - 0.5) * K.GEM_SIZE, (y - 0.5) * K.GEM_SIZE, image)
+        local ps = burstPS((x - 0.5) * K.GEM_SIZE, (y - 0.5) * K.GEM_SIZE, image)
         ps:stop()
         battery[i][x][y] = { ps = ps, time = 0 } -- if time == 0 the particle system will be stopped.
       end
@@ -90,7 +90,7 @@ local function bursts()
   end
 
   local function update(dt)
-    local ps, current
+    local current
 
     for i = 1, K.NUM_GEMS do
       for x = 1, K.BOARD_WIDTH do

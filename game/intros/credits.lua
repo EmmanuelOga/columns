@@ -1,13 +1,10 @@
 local K = require("game.constants")
 
 local LG = love.graphics
-local LM = love.mouse
 local LU = require("utils.love")
 
-local menus = require('game.menus')
 
 local sound = require('game.sounds')
-local loveUtils = require('utils.love')
 local chunky = require('game.render.chunky')
 
 local tweener = require('tweener.base')

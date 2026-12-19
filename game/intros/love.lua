@@ -1,7 +1,6 @@
 -- love logo and intro.
 local K = require("game.constants")
 local LG = love.graphics
-local LU = require('utils.love')
 
 local tweener = require('tweener.base')
 local easing = require('tweener.easing')

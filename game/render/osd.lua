@@ -1,8 +1,6 @@
 local K = require("game.constants")
 local LG = love.graphics
 
-local hsl = require("utils.hsl")
-local buffer = require('utils.buffer')
 
 local tweener = require('tweener.base')
 local easing = require('tweener.easing')

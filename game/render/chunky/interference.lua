@@ -1,15 +1,10 @@
-local K = require("game.constants")
-
 local easing = require('tweener.easing')
 
-local hsl = require("utils.hsl")
-local dynArray = require("utils.dynArray")
 local buffer = require('utils.buffer')
 
 local timing = require("utils.timing")
 
 local function chunkyInterference(chunky)
-  local self = {}
   local W, H = chunky.w, chunky.h
 
   local matrix, buf = buffer(W, H), buffer(W, H)

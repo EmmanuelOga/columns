@@ -1,6 +1,6 @@
 local LG = love.graphics
 local hsl = require("utils.hsl")
-local pairs, ipairs = pairs, ipairs
+local ipairs = ipairs
 
 local polysGem = {
 -- borders

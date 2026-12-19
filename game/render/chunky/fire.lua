@@ -1,6 +1,3 @@
-local K = require("game.constants")
-
-local hsl = require("utils.hsl")
 local dynArray = require("utils.dynArray")
 local easing = require('tweener.easing')
 
@@ -9,7 +6,6 @@ local eh, es, el = easing.linear, easing.outExpo, easing.inQuad
 
 -- render a fire in the chunky display.
 local function chunkyFire(chunky)
-  local self = {}
   local W, H = chunky.w, chunky.h
 
   -- we'll store fire intensities in this array

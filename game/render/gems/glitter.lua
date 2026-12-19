@@ -1,7 +1,7 @@
 local K = require("game.constants")
 local LG = love.graphics
 
-local pairs, ipairs = pairs, ipairs
+local ipairs = ipairs
 
 local polysGlitter = {
 -- spikes wn

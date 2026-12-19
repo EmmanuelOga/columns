@@ -1,4 +1,3 @@
-local matchesNeeded = 100
 
 return {
   number = 5,

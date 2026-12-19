@@ -1,8 +1,6 @@
-local K = require("game.constants")
 local LG = love.graphics
 
 local tweener = require('tweener.base')
-local easing = require('tweener.easing')
 
 local function fader(int, stayt, outt)
   local self = {}

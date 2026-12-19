@@ -3,7 +3,6 @@ local LG = love.graphics
 
 local hsl = require("utils.hsl")
 local tweener = require('tweener.base')
-local easing = require('tweener.easing')
 
 local renderWindow = require('game.render.window')
 

@@ -1,7 +1,6 @@
 local K = require('game.constants')
 local LG = love.graphics
 local GT = require("game.render.globalTweens")
-local gemTweens = require("game.render.gems.tweens")
 local gemScale = require("game.render.gems.scale")
 local dashedRectangle = require("utils.love").dashedRectangle
 

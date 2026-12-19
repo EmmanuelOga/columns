@@ -1,22 +1,14 @@
-local K = require("game.constants")
-
-local hsl = require("utils.hsl")
 local easing = require('tweener.easing')
 
-local dynArray = require("utils.dynArray")
 local timing = require("utils.timing")
 local buffer = require('utils.buffer')
 
-local r = math.random
 local eh, es, el = easing.outQuad, easing.outExpo, easing.inQuad
 
 local function chunkyCheckers(chunky)
-  local self = {}
   local W, H = chunky.w, chunky.h
 
-  local matrix, buf = buffer(W, H), buffer(W, H)
-
-  local size = math.floor(math.min(W, H) / 8) + 1
+  local matrix = buffer(W, H)
 
   local c, d, k, p = 0, 0, 1, 1
   local function render()

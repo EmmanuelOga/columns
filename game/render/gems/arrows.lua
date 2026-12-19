@@ -23,9 +23,9 @@ local function render(x, y, kind, high, colIdx)
   if not type(colIdx) == "number" or not colIdx or colIdx < 1 or colIdx > K.NUM_GEMS then colIdx = 1 end
   local color = K.GEM_HSL_COLORS[colIdx]
 
-  local polis, offset = {}, nil
+  local polis = {}
 
-  offset = tweens.getCurrentProperties().offset
+  local offset = tweens.getCurrentProperties().offset
 
   -- displace by offset and save in the polis table
   for _, current in ipairs(arrow) do

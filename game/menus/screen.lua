@@ -37,7 +37,7 @@ local function soundMenu(returnTo)
     end
   end
 
-  local msaa = self.add(msaa)
+  msaa = self.add(msaa)
 
   self.add("Apply!", function(mode)
     local flags = { fullscreen = window.data == "fullscreen", vsync = vsync.data and 1 or 0, msaa = msaa.data }

@@ -6,7 +6,6 @@ local renderWindow = require('game.render.window')
 local sounds = require('game.sounds')
 
 local hsl = require('utils.hsl')
-local tweener = require('tweener.base')
 local easing = require('tweener.easing')
 
 local MAX_TIME = 99.99 -- maximum time displayed.

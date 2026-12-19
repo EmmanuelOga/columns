@@ -1,4 +1,3 @@
-local matchesNeeded = 100
 local firstBurn = true
 
 return {

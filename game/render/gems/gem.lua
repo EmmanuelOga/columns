@@ -3,16 +3,12 @@
 local K = require("game.constants")
 local LG = love.graphics
 
-local hsl = require("utils.hsl")
-local loveUtils = require("utils.love")
-local pairs, ipairs = pairs, ipairs
 
 local gemPoly =  require("game.render.gems.poly")
 local gemTweens = require("game.render.gems.tweens")
 local gemScale = require("game.render.gems.scale")
 
 -- scale and angle are optional.
-local unit = 16 -- TODO move this to the gemPoly file.
 local function render(x, y, gemIdx, forcedScale)
   local scale, tweens, color
 

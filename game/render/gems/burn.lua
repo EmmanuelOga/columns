@@ -5,7 +5,6 @@ local hsl = require("utils.hsl")
 local tweener = require("tweener.base")
 local easing = require("tweener.easing")
 
-local pairs, ipairs = pairs, ipairs
 
 local tweensOff = {tweener("loopforward"), tweener("loopforward"), tweener("loopforward")} do
   for i, t in ipairs(tweensOff) do

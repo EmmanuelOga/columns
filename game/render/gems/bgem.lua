@@ -1,5 +1,4 @@
 local K  = require("game.constants")
-local LG = love.graphics
 local random = math.random
 
 local arrows    = require("game.render.gems.arrows")

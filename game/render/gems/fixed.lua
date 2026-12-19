@@ -1,7 +1,7 @@
 local LG = love.graphics
 local K = require("game.constants")
 local hsl = require("utils.hsl")
-local pairs, ipairs = pairs, ipairs
+local ipairs = ipairs
 
 -- one unit == width of bounding box of the gem as described by the coordinates below.
 local unit = 16

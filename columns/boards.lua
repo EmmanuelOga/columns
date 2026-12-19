@@ -1,8 +1,7 @@
 local K = require("game.constants")
 local gems = require "columns.gems"
 local dynArray = require "utils.dynArray"
-local floor = math.floor
-local pairs, ipairs = pairs, ipairs
+local ipairs = ipairs
 
 local function board(data)
   assert(data.w and data.h, "board requires both w and h")
@@ -65,7 +64,7 @@ local function board(data)
   self.allCoordinates = function(first)
     local x, y = 0, first or 1
     return function()
-      while not(x == self.w and y == self.h) do
+      if not(x == self.w and y == self.h) then
         x = x + 1
         if x > self.w then x, y = 1, y + 1 end
         return x, y, grid[x][y]

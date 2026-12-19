@@ -10,7 +10,7 @@ local function buffer(w, h)
   local function coords()
     local x, y = 0, 1
     return function()
-      while not(x == w and y == h) do
+      if not(x == w and y == h) then
         x = x + 1
         if x > w then x, y = 1, y + 1 end
         return x, y

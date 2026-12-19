@@ -1,5 +1,3 @@
-local pairs, ipairs = pairs, ipairs
-
 local namespace = {
   processBurn = require("columns.gems.burn"),
   processBomb = require("columns.gems.bomb"),

@@ -2,7 +2,6 @@ local K = require("game.constants")
 local LG = love.graphics
 local LF = love.filesystem
 local menus = require('game.menus')
-local loveUtils = require('utils.love')
 local chunky = require('game.render.chunky')
 
 local levelLoader = require('game.levelLoader')

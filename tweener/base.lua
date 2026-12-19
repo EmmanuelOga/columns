@@ -167,7 +167,7 @@ local function tweener(mode)
   local function update(dt)
     elapsed = elapsed + dt
 
-    local currentTween, nextTween = getCurrent(), getNext()
+    local nextTween = getNext()
 
     if #tweens > 1 then
       if nextTween and (elapsed >= nextTween.d) then
