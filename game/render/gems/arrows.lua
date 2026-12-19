@@ -20,7 +20,7 @@ end
 local function render(x, y, kind, high, colIdx)
   local scale
   if high then scale = 4 else scale = 1.5 end
-  if not type(colIdx) == "number" or not colIdx or colIdx < 1 or colIdx > K.NUM_GEMS then colIdx = 1 end
+  if type(colIdx) ~= "number" or colIdx < 1 or colIdx > K.NUM_GEMS then colIdx = 1 end
   local color = K.GEM_HSL_COLORS[colIdx]
 
   local polis = {}
