@@ -9,7 +9,7 @@ run = "luacheck ."
 
 [tasks.test]
 description = "Run the telescope tests"
-run = "tsc --load=tests/helper.lua tests/*_test.lua"
+run = ["tsc --load=tests/helper.lua tests/*_test.lua", "tsc tests/core/*_test.lua"]
 
 [tasks.run]
 description = "Run the game (love on PATH, else the macOS app bundle)"
