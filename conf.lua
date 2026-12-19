@@ -1,10 +1,14 @@
 local screenLoader = require('utils.screenLoader')
 
+-- dev smoke test (tools/smoke.lua), off unless COLUMNS_SMOKE=1
+local SMOKE = os.getenv("COLUMNS_SMOKE") == "1"
+
 function love.conf(t)
   t.identity = "lovely-columns" -- The name of the save directory (string)
   t.version = "11.5"            -- The LÖVE version this game was made for (string)
 
   love.filesystem.setIdentity(t.identity)
+  if SMOKE then require("tools.smoke").conf(t) end
   screenLoader.restore()
 
   t.window.title      = "Columns"

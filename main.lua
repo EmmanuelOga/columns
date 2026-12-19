@@ -85,3 +85,12 @@ function love.draw()
     LG.print(love.timer.getFPS() .. " FPS", 0, 0)
   end
 end
+
+-- dev smoke test (tools/smoke.lua), off unless COLUMNS_SMOKE=1.
+if os.getenv("COLUMNS_SMOKE") == "1" then
+  require("tools.smoke").install{
+    getState = function() return state end,
+    setState = function(newState) state = newState end,
+    transition = transition,
+  }
+end
