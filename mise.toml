@@ -98,6 +98,10 @@ run = "lua tools/replay.lua"
 description = "Fingerprints of a fixed list of 320 games played straight through core.sim (about a minute): compare before and after a refactor"
 run = "lua tools/golden.lua"
 
+[tasks.tui]
+description = "Play in the terminal: mise run tui -- [--level N] [--seed S] [--replay FILE] [--ascii] (see tools/tui.lua)"
+run = "lua tools/tui.lua"
+
 [tasks.run]
 description = "Run the game (love on PATH, else the macOS app bundle)"
 run = "if command -v love >/dev/null 2>&1; then love .; else /Applications/love.app/Contents/MacOS/love .; fi"
